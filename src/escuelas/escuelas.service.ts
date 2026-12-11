@@ -47,7 +47,9 @@ export class EscuelasService {
       renglon:        dto.renglon ?? null,
       matriculaNiveles: dto.matriculaNiveles ?? {},
     });
-    if (dto.matriculaNiveles) escuela.matriculaActual = sumaMatricula(dto.matriculaNiveles);
+    if (dto.matriculaNiveles && Object.keys(dto.matriculaNiveles).length) {
+      escuela.matriculaActual = sumaMatricula(dto.matriculaNiveles);
+    }
     if (dto.tecnicoId) {
       const tecnico = await this.tecnicoRepo.findOne({ where: { id: dto.tecnicoId } });
       if (tecnico) escuela.tecnico = tecnico;
@@ -63,7 +65,9 @@ export class EscuelasService {
       delete (dto as any).tecnicoId;
     }
     Object.assign(escuela, dto);
-    if (dto.matriculaNiveles) escuela.matriculaActual = sumaMatricula(dto.matriculaNiveles);
+    if (dto.matriculaNiveles && Object.keys(dto.matriculaNiveles).length) {
+      escuela.matriculaActual = sumaMatricula(dto.matriculaNiveles);
+    }
     return this.escuelaRepo.save(escuela);
   }
 

@@ -19,6 +19,11 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 - Escuelas: `renglon` (3 dígitos) y `matriculaNiveles` (inscritos por nivel). La matrícula total se calcula sola cuando llega la matrícula por nivel.
 - `GET /asignaciones/sugerencia?menuId&periodoId&renglones=041,042`: escuelas del departamento del menú con ese renglón, inscritos en los niveles del menú y monto = inscritos × monto del nivel × días efectivos. Las escuelas sin renglón o sin matrícula por nivel salen aparte para completarlas.
 - `POST /asignaciones/confirmar`: crea las asignaciones de las escuelas que la técnico dejó marcadas. Si una ya estaba asignada en ese periodo, la salta y lo dice.
+- Frontend (repo `angular`, rama `rediseno`):
+  - Nueva página **Planificación** (solo técnico) con tres pestañas: asignar escuelas (menú + periodo + renglones, casillas, total y confirmación), periodos y montos por nivel.
+  - En **Menú oficial**, el botón "Recetas" abre los datos del menú (departamento y niveles), el botón "Leer el PDF con IA" y una tabla editable con preparación y raciones de la receta. Guardar registra si la técnico aceptó o editó la lectura; cerrar sin guardar la marca como rechazada.
+  - Se quitó "Distribuir": lo reemplaza Planificación, que calcula el monto.
+  - **Escuelas**: renglón e inscritos por nivel; la matrícula total se calcula sola.
 
 ### Qué hay que hacer antes de desplegar
 1. Correr `sql/migrations/20261212_sprint2.sql` en la consola SQL de Neon. Se puede correr dos veces sin daño y no borra datos.
