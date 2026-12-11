@@ -69,6 +69,18 @@ export class MenuOficial {
   @Column({ name: 'documento_tamano_bytes', type: 'bigint', nullable: true })
   documentoTamanoBytes: number;
 
+  // El PDF se guarda en la base porque el disco de Render se borra en cada despliegue.
+  // No se carga en las consultas normales (select: false).
+  @Column({ name: 'documento_contenido', type: 'bytea', nullable: true, select: false })
+  documentoContenido: Buffer | null;
+
+  @Column({ type: 'text', array: true, default: () => "'{}'" })
+  niveles: string[];
+
+  // Última lectura hecha con IA, tal como la propuso (la técnico decide qué se guarda).
+  @Column({ name: 'extraccion_ia', type: 'jsonb', nullable: true })
+  extraccionIa: any;
+
   @OneToMany('DiaMenu', 'menu', { cascade: true, eager: true })
   dias: DiaMenu[];
 

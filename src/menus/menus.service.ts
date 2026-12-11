@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { MenuOficial, EstadoMenu } from './menu-oficial.entity.js';
 import { Alimento } from './alimento.entity.js';
 import { DiaMenu } from './dia-menu.entity.js';
@@ -15,7 +15,18 @@ import { Escuela } from '../escuelas/escuela.entity.js';
 import { Usuario } from '../users/usuario.entity.js';
 import { UsuarioEscuela } from '../escuelas/usuario-escuela.entity.js';
 import { CreateMenuDocumentDto, DistributeMenuDto } from './dto/create-menu-document.dto.js';
-import { CreateMenuRacionItemDto } from './dto/create-menu-racion-item.dto.js';
+import { CreateMenuRacionItemDto, ReplaceMenuRacionItemsDto } from './dto/create-menu-racion-item.dto.js';
+import { UpdateMenuDatosDto } from './dto/update-menu-datos.dto.js';
+import { IaService } from '../ia/ia.service.js';
+import { IaRegistro } from '../ia/ia-registro.entity.js';
+import { aRenglones, VERSION_INSTRUCCIONES } from '../ia/extraccion-menu.js';
+
+export function cantidadPorPorcion(item: { cantidad: number | string; porcionesReceta?: number | null }): number {
+  const cantidad = Number(item.cantidad);
+  return item.porcionesReceta && item.porcionesReceta > 0
+    ? Number((cantidad / item.porcionesReceta).toFixed(4))
+    : cantidad;
+}
 
 @Injectable()
 export class MenusService {
@@ -40,6 +51,9 @@ export class MenusService {
     private readonly usuarioRepo: Repository<Usuario>,
     @InjectRepository(UsuarioEscuela)
     private readonly usuarioEscuelaRepo: Repository<UsuarioEscuela>,
+    @InjectRepository(IaRegistro)
+    private readonly iaRegistroRepo: Repository<IaRegistro>,
+    private readonly ia: IaService,
   ) {}
 
   // ── Alimentos ────────────────────────────────────────────
@@ -107,9 +121,8 @@ export class MenusService {
   }
 
   async crearDesdeDocumento(dto: CreateMenuDocumentDto, file: Express.Multer.File, usuarioId: string) {
-    if (!file || !file.path) throw new BadRequestException('Debes adjuntar un documento PDF');
-    const header = await readFile(file.path, { flag: 'r' });
-    if (header.subarray(0, 5).toString() !== '%PDF-') {
+    if (!file?.buffer?.length) throw new BadRequestException('Debes adjuntar un documento PDF');
+    if (file.buffer.subarray(0, 5).toString() !== '%PDF-') {
       throw new BadRequestException('El archivo no contiene una cabecera PDF válida');
     }
 
@@ -119,19 +132,103 @@ export class MenusService {
     const menu = this.menuRepo.create({
       ...dto,
       tecnico: { id: tecnico.id } as any,
-      documentoPath: file.path,
-      documentoNombre: file.originalname,
+      documentoContenido: file.buffer,
+      documentoNombre: file.originalname.slice(0, 255),
       documentoMimeType: 'application/pdf',
       documentoTamanoBytes: file.size,
       estado: EstadoMenu.BORRADOR,
     });
-    return this.menuRepo.save(menu);
+    const guardado = await this.menuRepo.save(menu);
+    // Se vuelve a leer para no devolver el PDF completo en la respuesta.
+    return this.findById(guardado.id);
   }
 
-  async getDocumento(id: string, usuarioId: string, rol: string): Promise<MenuOficial> {
+  async getDocumento(id: string, usuarioId: string, rol: string): Promise<{ nombre: string; contenido: Buffer }> {
     const menu = await this.findVisibleById(id, usuarioId, rol);
-    if (!menu.documentoPath) throw new NotFoundException('Este menú no tiene un documento adjunto');
-    return menu;
+    const contenido = await this.contenidoDocumento(id);
+    return { nombre: menu.documentoNombre || 'menu.pdf', contenido };
+  }
+
+  private async contenidoDocumento(id: string): Promise<Buffer> {
+    const fila = await this.menuRepo.findOne({ where: { id }, select: { id: true, documentoContenido: true } });
+    if (!fila?.documentoContenido?.length) {
+      throw new NotFoundException('Este menú no tiene el documento guardado; vuelve a subir el PDF');
+    }
+    return fila.documentoContenido;
+  }
+
+  // Lee el PDF del menú con IA y devuelve una propuesta. No guarda renglones:
+  // la técnico revisa, edita y confirma con reemplazarItemsRacion.
+  async extraerConIa(id: string, usuarioId: string) {
+    const menu = await this.findById(id);
+    if (menu.estado !== EstadoMenu.BORRADOR) {
+      throw new BadRequestException('Sólo se puede leer con IA un menú en borrador');
+    }
+    const pdf = await this.contenidoDocumento(id);
+    const registro = this.iaRegistroRepo.create({
+      tipo: 'extraccion_menu',
+      modelo: this.ia.modelo,
+      menuId: id,
+      documentoNombre: menu.documentoNombre,
+      documentoSha256: createHash('sha256').update(pdf).digest('hex'),
+      documentoBytes: pdf.length,
+      instruccionesVersion: VERSION_INSTRUCCIONES,
+      creadoPor: usuarioId,
+    });
+    try {
+      const salida = await this.ia.extraerMenu(pdf);
+      Object.assign(registro, {
+        modelo: salida.modelo,
+        respuesta: salida.resultado,
+        tokensEntrada: salida.tokensEntrada,
+        tokensSalida: salida.tokensSalida,
+      });
+      await this.iaRegistroRepo.save(registro);
+      await this.menuRepo.update(id, { extraccionIa: salida.resultado as any });
+      return {
+        iaRegistroId: registro.id,
+        modelo: salida.modelo,
+        extraccion: salida.resultado,
+        renglones: aRenglones(salida.resultado),
+        nota: 'Propuesta de la IA. Revísala contra el PDF antes de guardar; nada se guarda hasta que confirmes.',
+      };
+    } catch (error) {
+      if (this.ia.configurada) {
+        registro.decision = 'error';
+        registro.error = error instanceof Error ? error.message.slice(0, 2000) : 'Error desconocido';
+        await this.iaRegistroRepo.save(registro);
+      }
+      throw error;
+    }
+  }
+
+  async registrarDecisionIa(menuId: string, iaRegistroId: string, decision: 'aceptada' | 'editada' | 'rechazada', usuarioId: string) {
+    const registro = await this.iaRegistroRepo.findOne({ where: { id: iaRegistroId, menuId } });
+    if (!registro) throw new NotFoundException('No se encontró esa lectura con IA para este menú');
+    if (registro.decision !== 'pendiente') {
+      throw new BadRequestException('Esa lectura con IA ya tiene una decisión registrada');
+    }
+    await this.iaRegistroRepo.update(registro.id, { decision, decididoPor: usuarioId, decididoEn: new Date() });
+    return { ok: true, mensaje: decision === 'rechazada' ? 'Lectura con IA descartada' : 'Decisión registrada' };
+  }
+
+  async actualizarDatos(id: string, dto: UpdateMenuDatosDto) {
+    const menu = await this.findById(id);
+    if (menu.estado !== EstadoMenu.BORRADOR) {
+      throw new BadRequestException('Sólo se pueden editar los datos de un menú en borrador');
+    }
+    const fechaInicio = dto.fechaInicio ?? menu.fechaInicio;
+    const fechaFin = dto.fechaFin ?? menu.fechaFin;
+    if (fechaFin < fechaInicio) throw new BadRequestException('La fecha final debe ser posterior a la inicial');
+    const cambios: Partial<MenuOficial> = {};
+    if (dto.nombre !== undefined) cambios.nombre = dto.nombre;
+    if (dto.descripcion !== undefined) cambios.descripcion = dto.descripcion;
+    if (dto.fechaInicio !== undefined) cambios.fechaInicio = dto.fechaInicio;
+    if (dto.fechaFin !== undefined) cambios.fechaFin = dto.fechaFin;
+    if (dto.departamento !== undefined) cambios.departamento = dto.departamento;
+    if (dto.niveles !== undefined) cambios.niveles = dto.niveles;
+    if (Object.keys(cambios).length) await this.menuRepo.update(id, cambios);
+    return this.findById(id);
   }
 
   async distribuir(id: string, dto: DistributeMenuDto, usuarioId: string) {
@@ -176,10 +273,14 @@ export class MenusService {
     });
   }
 
-  async reemplazarItemsRacion(menuId: string, items: CreateMenuRacionItemDto[]) {
+  async reemplazarItemsRacion(menuId: string, dto: ReplaceMenuRacionItemsDto, usuarioId: string) {
+    const items: CreateMenuRacionItemDto[] = dto.items;
     const menu = await this.findById(menuId);
     if (menu.estado !== EstadoMenu.BORRADOR) {
       throw new BadRequestException('Sólo se pueden editar opciones de ración mientras el menú está en borrador');
+    }
+    if (dto.iaRegistroId) {
+      await this.registrarDecisionIa(menuId, dto.iaRegistroId, dto.iaDecision ?? 'editada', usuarioId);
     }
     await this.racionRepo.delete({ menu: { id: menuId } as any });
     if (!items.length) return { ok: true, mensaje: 'Se eliminaron las opciones de ración' };
@@ -213,9 +314,10 @@ export class MenusService {
         alimentoId: item.alimentoId,
         alimentoNombre: item.alimentoNombre,
         presentacion: item.presentacion,
-        cantidadPorBeneficiario: Number(item.cantidad),
+        // Las recetas oficiales vienen para N porciones (por ejemplo 40): se divide antes de multiplicar.
+        cantidadPorBeneficiario: cantidadPorPorcion(item),
         unidad: item.unidad,
-        cantidadTotal: Number((Number(item.cantidad) * estudiantes).toFixed(3)),
+        cantidadTotal: Number((cantidadPorPorcion(item) * estudiantes).toFixed(3)),
         origenCompra: item.origenCompra,
         grupoNutriente: item.grupoNutriente,
         tipoCompra: alimento?.tipoCompra ?? 'por_definir',

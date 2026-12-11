@@ -7,6 +7,11 @@ import { UsuarioEscuela } from './usuario-escuela.entity.js';
 import { CreateEscuelaDto } from './dto/create-escuela.dto.js';
 import { UpdateEscuelaDto } from './dto/update-escuela.dto.js';
 
+// La matrícula total es la suma de los niveles cuando se conocen por nivel.
+export function sumaMatricula(niveles: Record<string, number>): number {
+  return Object.values(niveles).reduce((total, n) => total + n, 0);
+}
+
 @Injectable()
 export class EscuelasService {
   constructor(
@@ -39,7 +44,10 @@ export class EscuelasService {
       departamento:   dto.departamento,
       direccion:      dto.direccion,
       matriculaActual: dto.matriculaActual,
+      renglon:        dto.renglon ?? null,
+      matriculaNiveles: dto.matriculaNiveles ?? {},
     });
+    if (dto.matriculaNiveles) escuela.matriculaActual = sumaMatricula(dto.matriculaNiveles);
     if (dto.tecnicoId) {
       const tecnico = await this.tecnicoRepo.findOne({ where: { id: dto.tecnicoId } });
       if (tecnico) escuela.tecnico = tecnico;
@@ -55,6 +63,7 @@ export class EscuelasService {
       delete (dto as any).tecnicoId;
     }
     Object.assign(escuela, dto);
+    if (dto.matriculaNiveles) escuela.matriculaActual = sumaMatricula(dto.matriculaNiveles);
     return this.escuelaRepo.save(escuela);
   }
 

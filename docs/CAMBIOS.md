@@ -5,6 +5,27 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
+## Sprint 2 — Documentos, lectura con IA, periodos y escuelas sugeridas (rama `rediseno`)
+
+### Qué cambió
+- El PDF del menú se guarda en la base (`menus_oficiales.documento_contenido`), no en el disco de Render, que se borra en cada despliegue. Solo se aceptan PDF reales, de hasta 20 MB.
+- `POST /menus/:id/extraer` (técnico, 10 por hora): Claude lee el PDF y propone departamento, niveles y recetas en un esquema fijo. No guarda nada en el menú: devuelve la propuesta y los renglones listos para revisar.
+- `POST /menus/:id/opciones-racion` acepta `iaRegistroId` e `iaDecision` (`aceptada` o `editada`) para dejar constancia de lo que hizo la técnico. `PATCH /menus/:id/extraccion/:registroId` la marca como rechazada.
+- Los renglones del menú guardan la preparación y para cuántas raciones es la receta (los oficiales son para 40). La sugerencia de compra divide entre esas raciones.
+- `PATCH /menus/:id` edita nombre, fechas, departamento y niveles de un menú en borrador.
+- Nueva tabla `ia_registros` con cada lectura: huella del PDF, respuesta, tokens y decisión.
+- Periodos: `GET/POST /periodos`, `PATCH /periodos/:id`. La técnico los crea con fechas y días efectivos.
+- Montos por nivel: `GET /montos-nivel`, `PATCH /montos-nivel/:nivel`. Valores iniciales del Decreto 12-2021: preprimaria y primaria Q6; inicial, básico y diversificado Q4.
+- Escuelas: `renglon` (3 dígitos) y `matriculaNiveles` (inscritos por nivel). La matrícula total se calcula sola cuando llega la matrícula por nivel.
+- `GET /asignaciones/sugerencia?menuId&periodoId&renglones=041,042`: escuelas del departamento del menú con ese renglón, inscritos en los niveles del menú y monto = inscritos × monto del nivel × días efectivos. Las escuelas sin renglón o sin matrícula por nivel salen aparte para completarlas.
+- `POST /asignaciones/confirmar`: crea las asignaciones de las escuelas que la técnico dejó marcadas. Si una ya estaba asignada en ese periodo, la salta y lo dice.
+
+### Qué hay que hacer antes de desplegar
+1. Correr `sql/migrations/20261212_sprint2.sql` en la consola SQL de Neon. Se puede correr dos veces sin daño y no borra datos.
+2. En Render, agregar `ANTHROPIC_API_KEY` (de console.anthropic.com). Sin ella todo funciona menos "Leer con IA". Opcional: `IA_MODELO`.
+3. Los menús que ya tenían PDF en el disco de Render hay que volver a subirlos; el sistema avisa al intentar descargarlos.
+4. Desplegar backend y frontend juntos.
+
 ## Sprint 1 — Personas y usuarios (en producción desde 2026-12-11)
 
 ### Qué cambió

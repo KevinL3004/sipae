@@ -1,4 +1,5 @@
-import { IsString, IsInt, IsOptional, IsUUID, Min } from 'class-validator';
+import { Matches, IsString, IsInt, IsOptional, IsUUID, Min } from 'class-validator';
+import { EsMatriculaNiveles } from './matricula-niveles.validator.js';
 
 export class CreateEscuelaDto {
   @IsString()
@@ -24,4 +25,12 @@ export class CreateEscuelaDto {
   @IsUUID()
   @IsOptional()
   tecnicoId?: string;
+
+  @Matches(/^\d{3}$/, { message: 'El renglón debe tener 3 dígitos, por ejemplo 041' })
+  @IsOptional()
+  renglon?: string;
+
+  @EsMatriculaNiveles()
+  @IsOptional()
+  matriculaNiveles?: Record<string, number>;
 }

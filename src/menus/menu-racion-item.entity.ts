@@ -35,4 +35,11 @@ export class MenuRacionItem {
 
   @Column({ name: 'alimento_id', type: 'uuid', nullable: true })
   alimentoId: string;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  preparacion: string | null;
+
+  // Para cuántas porciones está escrita la receta (los documentos de Digefoce usan 40).
+  @Column({ name: 'porciones_receta', type: 'smallint', nullable: true })
+  porcionesReceta: number | null;
 }

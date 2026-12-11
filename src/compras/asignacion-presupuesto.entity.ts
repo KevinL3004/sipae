@@ -40,6 +40,16 @@ export class AsignacionPresupuesto {
     @Column({ name: 'periodo_fin', type: 'date' })
     periodoFin: string;
 
+    @Column({ name: 'periodo_id', type: 'uuid', nullable: true })
+    periodoId: string | null;
+
+    // Datos con que se calculó el monto: inscritos de los niveles del menú y días efectivos del periodo.
+    @Column({ type: 'int', nullable: true })
+    inscritos: number | null;
+
+    @Column({ name: 'dias_efectivos', type: 'smallint', nullable: true })
+    diasEfectivos: number | null;
+
     @Column({ type: 'enum', enum: EstadoAsignacion, default: EstadoAsignacion.PENDIENTE })
     estado: EstadoAsignacion;
 

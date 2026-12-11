@@ -125,6 +125,13 @@ Reglas de la IA:
 - El texto del documento es dato, nunca instrucción para el modelo.
 - La clave del proveedor de IA vive solo en variables de entorno del backend.
 
+Cómo está hecho (sprint 2):
+- Modelo: Claude (`IA_MODELO`, por defecto `claude-opus-5-5`) con la API de Anthropic. Clave en `ANTHROPIC_API_KEY`, solo en Render. Sin clave, el botón "Leer con IA" responde que no está configurado y todo lo demás funciona.
+- El PDF se manda completo (lee páginas escaneadas) y la respuesta sale en JSON con un esquema fijo (`src/ia/extraccion-menu.ts`). Máximo 20 MB por PDF.
+- Si Claude se niega a responder por sus filtros de seguridad, el servidor reintenta con otro modelo (fallback del lado de Anthropic).
+- Cada lectura queda en `ia_registros`: huella SHA-256 del PDF, versión de instrucciones, respuesta, tokens y la decisión de la técnico (aceptada, editada o rechazada).
+- Costo aproximado: entre US$0.50 y US$1 por menú de 30 a 40 páginas (estimado, depende de las páginas).
+
 ## 8. Arquitectura
 
 Dos repos (decisión de Kevin: un cambio en uno no afecta al otro; Render y Cloudflare ya están configurados):
@@ -138,7 +145,7 @@ El código CodeIgniter viejo de `sipae` queda en la etiqueta `legacy-ci4`. Este 
 
 - Correo: Brevo (API transaccional) desde el backend.
 - Recordatorios: cron externo (GitHub Actions) que llama a un endpoint protegido, porque el plan gratis de Render se duerme.
-- Archivos (documentos, facturas, actas): almacenamiento de objetos, no el disco de Render. Por decidir: Supabase Storage o Cloudflare R2.
+- Archivos: el disco de Render se borra en cada despliegue. Los PDF de menús se guardan en la base (columna `documento_contenido`, máximo 20 MB). Facturas y actas pasan a la base o a almacenamiento de objetos en el sprint 4.
 
 Módulos del backend:
 `auth`, `personas`, `usuarios`, `escuelas`, `periodos`, `documentos`, `ia`, `menus`, `asignaciones`, `planes`, `proveedores`, `precios`, `compras`, `inventario`, `aprobaciones`, `notificaciones`, `cuadres`, `bitacora`.
@@ -188,7 +195,7 @@ Frontend (repo `angular`, rama `main`): `npm ci && npm start` → http://localho
 
 Despliegue: un push a `master` (sipae) despliega en Render; un push a `main` (angular) despliega en Cloudflare Pages.
 
-Variables de entorno del backend: ver `.env.example`. En Render deben existir todas las obligatorias, además de `FRONTEND_URL`, `BREVO_API_KEY` y `MAIL_FROM`.
+Variables de entorno del backend: ver `.env.example`. En Render deben existir todas las obligatorias, además de `FRONTEND_URL`, `BREVO_API_KEY` y `MAIL_FROM`. Para leer menús con IA, `ANTHROPIC_API_KEY` (opcional).
 
 ## 12. Glosario
 
@@ -205,6 +212,6 @@ Variables de entorno del backend: ver `.env.example`. En Render deben existir to
 
 ## 13. Por confirmar (no bloquea)
 
-- **Montos por nivel.** Valores iniciales: inicial Q4, preprimaria Q6, primaria Q6, media Q4, como dice la ley reformada. Kevin recuerda Q4 para preprimaria. Se cambian desde configuración sin tocar código.
+- **Montos por nivel.** Valores iniciales según el Decreto 12-2021, que viene citado en los menús oficiales 2026: preprimaria y primaria Q6, inicial y media (básico y diversificado) Q4. Kevin recordaba Q4 para preprimaria. La técnico los cambia en la pantalla de montos (`PATCH /montos-nivel/:nivel`).
 - **Renglón.** Si el PDF del menú dice a qué renglón aplica, la IA lo lee; si no, la técnico lo escoge al crear la asignación.
 - **Formato de los datos de MAGA e INE** para los precios de referencia: se revisa al empezar el sprint 3.

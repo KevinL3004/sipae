@@ -82,6 +82,8 @@ CREATE TABLE escuelas (
     departamento     VARCHAR(80)  NOT NULL,
     direccion        TEXT,
     matricula_actual INT         NOT NULL DEFAULT 0 CHECK (matricula_actual >= 0),
+    renglon          VARCHAR(10),
+    matricula_niveles JSONB      NOT NULL DEFAULT '{}'::jsonb,
     tecnico_id       UUID        REFERENCES tecnicos_mineduc(id) ON DELETE SET NULL,
     activa           BOOLEAN     NOT NULL DEFAULT TRUE,
     creado_en        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -90,6 +92,7 @@ CREATE TABLE escuelas (
 CREATE INDEX idx_escuelas_tecnico    ON escuelas(tecnico_id);
 CREATE INDEX idx_escuelas_departamento ON escuelas(departamento);
 CREATE INDEX idx_escuelas_activa     ON escuelas(activa);
+CREATE INDEX idx_escuelas_renglon    ON escuelas(renglon);
 
 -- ============================================================
 -- TABLA: usuarios_escuela
@@ -153,6 +156,9 @@ CREATE TABLE menus_oficiales (
     documento_nombre VARCHAR(255),
     documento_mime_type VARCHAR(100),
     documento_tamano_bytes BIGINT,
+    documento_contenido BYTEA,
+    niveles        TEXT[]      NOT NULL DEFAULT '{}',
+    extraccion_ia  JSONB,
     creado_en      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_fechas_menu CHECK (fecha_fin > fecha_inicio)
@@ -207,13 +213,42 @@ CREATE TABLE menus_racion_items (
     grupo_beneficiario VARCHAR(120) NOT NULL,
     alimento_nombre VARCHAR(150) NOT NULL,
     presentacion VARCHAR(120) NOT NULL,
-    cantidad NUMERIC(10,3) NOT NULL CHECK (cantidad > 0),
+    cantidad NUMERIC(10,3) NOT NULL CONSTRAINT menus_racion_items_cantidad_check CHECK (cantidad >= 0),
     unidad VARCHAR(20) NOT NULL,
+    preparacion VARCHAR(150),
+    porciones_receta SMALLINT,
     origen_compra VARCHAR(30) NOT NULL DEFAULT 'por_definir',
     grupo_nutriente VARCHAR(80),
     alimento_id UUID REFERENCES alimentos(id) ON DELETE SET NULL
 );
 CREATE INDEX idx_menu_racion_opcion ON menus_racion_items(menu_id, opcion_codigo, grupo_beneficiario);
+
+-- ============================================================
+-- TABLA: periodos y montos por nivel
+-- ============================================================
+CREATE TABLE periodos (
+    id              UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
+    anio            SMALLINT     NOT NULL CHECK (anio BETWEEN 2020 AND 2100),
+    nombre          VARCHAR(120) NOT NULL,
+    fecha_inicio    DATE         NOT NULL,
+    fecha_fin       DATE         NOT NULL,
+    dias_efectivos  SMALLINT     NOT NULL CHECK (dias_efectivos > 0),
+    activo          BOOLEAN      NOT NULL DEFAULT TRUE,
+    creado_por      UUID         REFERENCES usuarios(id) ON DELETE SET NULL,
+    creado_en       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    actualizado_en  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_periodo_fechas CHECK (fecha_fin >= fecha_inicio)
+);
+CREATE INDEX idx_periodos_anio ON periodos(anio);
+
+CREATE TABLE montos_nivel (
+    nivel            VARCHAR(20)  PRIMARY KEY,
+    monto_diario_q   NUMERIC(8,2) NOT NULL CHECK (monto_diario_q >= 0),
+    actualizado_en   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+INSERT INTO montos_nivel (nivel, monto_diario_q) VALUES
+    ('inicial', 4.00), ('preprimaria', 6.00), ('primaria', 6.00),
+    ('basico', 4.00), ('diversificado', 4.00);
 
 -- ============================================================
 -- TABLA: asignaciones_presupuesto
@@ -226,16 +261,45 @@ CREATE TABLE asignaciones_presupuesto (
     monto_total_q   NUMERIC(12,2)     NOT NULL CHECK (monto_total_q > 0),
     periodo_inicio  DATE              NOT NULL,
     periodo_fin     DATE              NOT NULL,
+    periodo_id      UUID              REFERENCES periodos(id) ON DELETE RESTRICT,
+    inscritos       INT,
+    dias_efectivos  SMALLINT,
     estado          estado_asignacion NOT NULL DEFAULT 'pendiente',
     notas           TEXT,
     asignado_en     TIMESTAMPTZ       NOT NULL DEFAULT NOW(),
     actualizado_en  TIMESTAMPTZ       NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_periodo_asig CHECK (periodo_fin > periodo_inicio),
+    CONSTRAINT chk_periodo_asig CHECK (periodo_fin >= periodo_inicio),
     CONSTRAINT uq_asignacion    UNIQUE (escuela_id, menu_id, periodo_inicio)
 );
 CREATE INDEX idx_asig_escuela ON asignaciones_presupuesto(escuela_id);
 CREATE INDEX idx_asig_menu    ON asignaciones_presupuesto(menu_id);
 CREATE INDEX idx_asig_estado  ON asignaciones_presupuesto(estado);
+CREATE INDEX idx_asig_periodo ON asignaciones_presupuesto(periodo_id);
+
+-- ============================================================
+-- TABLA: ia_registros (qué se envió a la IA, qué respondió y qué decidió la persona)
+-- ============================================================
+CREATE TABLE ia_registros (
+    id                UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tipo              VARCHAR(40)  NOT NULL,
+    modelo            VARCHAR(60)  NOT NULL,
+    menu_id           UUID         REFERENCES menus_oficiales(id) ON DELETE SET NULL,
+    documento_nombre  VARCHAR(255),
+    documento_sha256  CHAR(64),
+    documento_bytes   BIGINT,
+    instrucciones_version VARCHAR(20) NOT NULL,
+    respuesta         JSONB,
+    error             TEXT,
+    tokens_entrada    INT,
+    tokens_salida     INT,
+    decision          VARCHAR(20)  NOT NULL DEFAULT 'pendiente'
+                      CHECK (decision IN ('pendiente','aceptada','editada','rechazada','error')),
+    decidido_por      UUID         REFERENCES usuarios(id) ON DELETE SET NULL,
+    decidido_en       TIMESTAMPTZ,
+    creado_por        UUID         REFERENCES usuarios(id) ON DELETE SET NULL,
+    creado_en         TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_ia_registros_menu ON ia_registros(menu_id);
 
 -- ============================================================
 -- TABLA: inventario

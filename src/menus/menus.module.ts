@@ -12,9 +12,10 @@ import { MenuRacionItem } from './menu-racion-item.entity.js';
 import { Escuela } from '../escuelas/escuela.entity.js';
 import { Usuario } from '../users/usuario.entity.js';
 import { UsuarioEscuela } from '../escuelas/usuario-escuela.entity.js';
+import { IaModule } from '../ia/ia.module.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([MenuOficial, Alimento, DiaMenu, IngredienteDia, TecnicoMineduc, MenuDistribucion, MenuRacionItem, Escuela, Usuario, UsuarioEscuela])],
+  imports: [IaModule, TypeOrmModule.forFeature([MenuOficial, Alimento, DiaMenu, IngredienteDia, TecnicoMineduc, MenuDistribucion, MenuRacionItem, Escuela, Usuario, UsuarioEscuela])],
   providers: [MenusService],
   controllers: [MenusController],
   exports: [MenusService],
