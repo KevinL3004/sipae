@@ -1,6 +1,6 @@
 import {
   Injectable, UnauthorizedException,
-  ForbiddenException, BadRequestException
+  BadRequestException
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -11,6 +11,8 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { LoginDto } from './dto/login.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+
+export const SESION_MINUTOS = 15;
 
 @Injectable()
 export class AuthService {
@@ -30,10 +32,7 @@ export class AuthService {
     if (!passOk) throw new UnauthorizedException('Credenciales incorrectas');
 
     await this.usersService.actualizarUltimoAcceso(usuario.id);
-    const tokens = await this._generarTokens(usuario.id, usuario.username, usuario.rol);
-
-    const refreshHash = await bcrypt.hash(tokens.refresh_token, 10);
-    await this.usersService.actualizarRefreshToken(usuario.id, refreshHash);
+    const tokens = await this._generarToken(usuario);
 
     return {
       ok: true,
@@ -51,26 +50,17 @@ export class AuthService {
     };
   }
 
-  // ── Logout ────────────────────────────────────────────────
-  async logout(userId: string) {
-    await this.usersService.actualizarRefreshToken(userId, null);
-    return { ok: true, mensaje: 'Sesión cerrada correctamente' };
-  }
-
-  // ── Refresh token ─────────────────────────────────────────
-  async refreshTokens(userId: string, refreshToken: string) {
+  // ── Renovar sesión ───────────────────────────────────────
+  // La sesión dura 15 minutos sin uso. Mientras la persona usa el sistema, el
+  // frontend pide un token nuevo cada pocos minutos con el token vigente.
+  // No se renueva si el usuario se desactivó o cambió su contraseña.
+  async renovar(userId: string, huella: string | undefined) {
     const usuario = await this.usersService.findConSecretos({ id: userId });
-    if (!usuario?.activo || !usuario.refreshTokenHash)
-      throw new ForbiddenException('Acceso denegado');
-
-    const coincide = await bcrypt.compare(refreshToken, usuario.refreshTokenHash);
-    if (!coincide) throw new ForbiddenException('Token inválido');
-
-    const tokens = await this._generarTokens(usuario.id, usuario.username, usuario.rol);
-    const refreshHash = await bcrypt.hash(tokens.refresh_token, 10);
-    await this.usersService.actualizarRefreshToken(usuario.id, refreshHash);
-
-    return { ok: true, data: tokens };
+    if (!usuario?.activo) throw new UnauthorizedException('Sesión cerrada');
+    if (!huella || huella !== this._huella(usuario.passwordHash)) {
+      throw new UnauthorizedException('Sesión cerrada');
+    }
+    return { ok: true, data: await this._generarToken(usuario) };
   }
 
   // ── Forgot password ───────────────────────────────────────
@@ -126,18 +116,18 @@ export class AuthService {
   }
 
   // ── Helper privado ────────────────────────────────────────
-  private async _generarTokens(userId: string, username: string, rol: string) {
-    const payload = { sub: userId, username, rol };
-    const [access_token, refresh_token] = await Promise.all([
-      this.jwtService.signAsync(payload, {
-        secret:    this.config.get('JWT_SECRET'),
-        expiresIn: this.config.get('JWT_EXPIRES_IN'),
-      }),
-      this.jwtService.signAsync(payload, {
-        secret:    this.config.get('JWT_REFRESH_SECRET'),
-        expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN'),
-      }),
-    ]);
-    return { access_token, refresh_token, token_type: 'Bearer' };
+  // Un solo token. Dura lo mismo que la inactividad permitida.
+  private async _generarToken(usuario: { id: string; username: string; rol: string; passwordHash: string }) {
+    const payload = { sub: usuario.id, username: usuario.username, rol: usuario.rol, pv: this._huella(usuario.passwordHash) };
+    const access_token = await this.jwtService.signAsync(payload, {
+      secret: this.config.get('JWT_SECRET'),
+      expiresIn: SESION_MINUTOS * 60,
+    });
+    return { access_token, token_type: 'Bearer', expira_en_segundos: SESION_MINUTOS * 60 };
+  }
+
+  // Cambia cuando cambia la contraseña: así una sesión vieja ya no se renueva.
+  private _huella(passwordHash: string): string {
+    return crypto.createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);
   }
 }

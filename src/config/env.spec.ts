@@ -3,7 +3,7 @@ import { origenesPermitidos, validarEntorno } from './env.js';
 
 const base = {
   DB_HOST: 'h', DB_PORT: '5432', DB_USER: 'u', DB_PASSWORD: 'p', DB_NAME: 'n',
-  JWT_SECRET: 'a'.repeat(32), JWT_REFRESH_SECRET: 'b'.repeat(32),
+  JWT_SECRET: 'a'.repeat(32),
 };
 
 describe('validarEntorno', () => {
@@ -13,9 +13,11 @@ describe('validarEntorno', () => {
   it('falla si falta una variable obligatoria', () => {
     expect(() => validarEntorno({ ...base, DB_HOST: '' })).toThrow(/DB_HOST/);
   });
-  it('falla con secretos cortos o iguales', () => {
+  it('falla con un secreto corto', () => {
     expect(() => validarEntorno({ ...base, JWT_SECRET: 'corto' })).toThrow(/32/);
-    expect(() => validarEntorno({ ...base, JWT_REFRESH_SECRET: base.JWT_SECRET })).toThrow(/distintos/);
+  });
+  it('ya no pide el secreto del refresh token', () => {
+    expect(validarEntorno(base)).toBe(base);
   });
 });
 

@@ -25,19 +25,13 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
-  // POST /api/v1/auth/logout
+  // POST /api/v1/auth/renovar  (con el token vigente)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard)
-  @Post('logout')
+  @Post('renovar')
   @HttpCode(HttpStatus.OK)
-  logout(@Req() req: any) {
-    return this.authService.logout(req.user.sub);
-  }
-
-  // POST /api/v1/auth/refresh
-  @Post('refresh')
-  @HttpCode(HttpStatus.OK)
-  refresh(@Body() body: { userId: string; refreshToken: string }) {
-    return this.authService.refreshTokens(body.userId, body.refreshToken);
+  renovar(@Req() req: any) {
+    return this.authService.renovar(req.user.sub, req.user.pv);
   }
 
   // GET /api/v1/auth/perfil

@@ -47,8 +47,6 @@ export class Usuario {
   @Column({ name: 'ultimo_acceso', nullable: true, type: 'timestamptz' })
   ultimoAcceso: Date;
 
-  @Column({ name: 'refresh_token_hash', nullable: true, select: false })
-  refreshTokenHash: string;
 
   @Column({ name: 'reset_token_hash', nullable: true, select: false })
   resetTokenHash: string;

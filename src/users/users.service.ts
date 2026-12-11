@@ -25,7 +25,7 @@ export class UsersService {
     where: { id?: string; username?: string },
     conReset = false,
   ): Promise<Usuario | null> {
-    const campos = ['u.passwordHash', 'u.refreshTokenHash'];
+    const campos = ['u.passwordHash'];
     if (conReset) campos.push('u.resetTokenHash', 'u.resetTokenExpira');
     const qb = this.repo.createQueryBuilder('u')
       .leftJoinAndSelect('u.persona', 'p')
@@ -84,12 +84,6 @@ export class UsersService {
     return this.findById(guardado.id);
   }
 
-  async actualizarRefreshToken(id: string, hash: string | null): Promise<void> {
-    await this.repo.update(id, {
-      refreshTokenHash: hash,
-    } as any);
-  }
-
   async actualizarUltimoAcceso(id: string): Promise<void> {
     await this.repo.update(id, { ultimoAcceso: new Date() } as Partial<Usuario>);
   }
@@ -117,7 +111,6 @@ export class UsersService {
       passwordHash: hash,
       resetTokenHash: null as any,
       resetTokenExpira: null as any,
-      refreshTokenHash: null as any, // cierra las sesiones abiertas
     } as Partial<Usuario>);
   }
 
@@ -141,7 +134,6 @@ export class UsersService {
     if (data.activo !== undefined) cambios.activo = data.activo;
     if (data.password) {
       cambios.passwordHash = await bcrypt.hash(data.password, 10);
-      cambios.refreshTokenHash = null as any; // cierra sus sesiones
     }
     if (Object.keys(cambios).length) await this.repo.update(id, cambios);
     return this.findById(id);
