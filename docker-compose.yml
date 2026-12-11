@@ -5,9 +5,9 @@ services:
     container_name: sipae_postgres
     restart: always
     environment:
-      POSTGRES_DB: sipae_db
-      POSTGRES_USER: sipae_user
-      POSTGRES_PASSWORD: Sipae2025!
+      POSTGRES_DB: ${DB_NAME:-sipae_db}
+      POSTGRES_USER: ${DB_USER:-sipae_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
     ports:
       - "5433:5432"
     volumes:
@@ -16,7 +16,7 @@ services:
     networks:
       - sipae_net
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U sipae_user -d sipae_db"]
+      test: ["CMD-SHELL","pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -26,8 +26,8 @@ services:
     container_name: sipae_pgadmin
     restart: always
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@sipae.edu.gt
-      PGADMIN_DEFAULT_PASSWORD: Admin2025!
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?Define PGADMIN_PASSWORD en .env}
     ports:
       - "5050:80"
     depends_on:

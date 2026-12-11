@@ -5,6 +5,8 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service.js';
+import { CorreoService } from '../correo/correo.service.js';
+import { origenesPermitidos } from '../config/env.js';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { LoginDto } from './dto/login.dto.js';
@@ -16,6 +18,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly correo: CorreoService,
   ) {}
 
   // ── Login ────────────────────────────────────────────────
@@ -71,27 +74,34 @@ export class AuthService {
   }
 
   // ── Forgot password ───────────────────────────────────────
+  // Siempre responde lo mismo para no revelar si el usuario existe.
   async forgotPassword(username: string) {
-    const usuario = await this.usersService.findByUsername(username);
+    const respuesta = {
+      ok: true,
+      mensaje: 'Si el usuario existe y tiene correo, recibirá un enlace para cambiar su contraseña.',
+      data: null,
+    };
 
-    // Siempre responder igual para no revelar si el usuario existe
-    if (!usuario) {
-      return {
-        ok: true,
-        mensaje: 'Si el usuario existe, recibirá el token de recuperación.',
-        data: null,
-      };
-    }
+    const usuario = await this.usersService.findByUsername(username);
+    if (!usuario?.correo) return respuesta;
 
     const resetToken = crypto.randomBytes(32).toString('hex');
     await this.usersService.guardarResetToken(usuario.id, resetToken);
 
-    // El token nunca se devuelve en la respuesta: se envía por correo (rediseño, sprint 0).
-    return {
-      ok: true,
-      mensaje: 'Si el usuario existe, recibirá el token de recuperación.',
-      data: null,
-    };
+    const frontend = origenesPermitidos(this.config.get('FRONTEND_URL'))[0];
+    if (!frontend) return respuesta;
+
+    // El token va en el fragmento (#): el navegador no lo manda a ningún servidor.
+    const enlace = `${frontend}/auth/reset-password#u=${encodeURIComponent(usuario.username)}&t=${resetToken}`;
+    await this.correo.enviar({
+      para: usuario.correo,
+      asunto: 'SIPAE: cambia tu contraseña',
+      texto:
+        `Hola ${usuario.nombreCompleto}:\n\n` +
+        `Pediste cambiar tu contraseña de SIPAE. Abre este enlace en los próximos 30 minutos:\n${enlace}\n\n` +
+        'Si no lo pediste, ignora este correo; tu contraseña sigue igual.',
+    });
+    return respuesta;
   }
 
   // ── Reset password ────────────────────────────────────────

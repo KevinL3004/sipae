@@ -108,6 +108,7 @@ export class UsersService {
       passwordHash: hash,
       resetTokenHash: null as any,
       resetTokenExpira: null as any,
+      refreshTokenHash: null as any, // cierra las sesiones abiertas
     } as Partial<Usuario>);
   }
 

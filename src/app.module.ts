@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { fileURLToPath } from 'url';
@@ -10,6 +12,8 @@ import { MenusModule } from './menus/menus.module.js';
 import { InventarioModule } from './inventario/inventario.module.js';
 import { ComprasModule } from './compras/compras.module.js';
 import { LiquidacionesModule } from './liquidaciones/liquidaciones.module.js';
+import { CorreoModule } from './correo/correo.module.js';
+import { validarEntorno } from './config/env.js';
 
 // Compatibilidad con __dirname en ES Modules
 const __filename = fileURLToPath(import.meta.url);
@@ -19,7 +23,11 @@ const __dirname = dirname(__filename);
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validarEntorno,
     }),
+    // Límite general: 120 solicitudes por minuto por IP. Las rutas de auth tienen uno más estricto.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    CorreoModule,
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => ({
@@ -46,6 +54,7 @@ const __dirname = dirname(__filename);
     ComprasModule,
     LiquidacionesModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 
 export class AppModule { }

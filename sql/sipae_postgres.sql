@@ -529,7 +529,7 @@ JOIN usuarios u ON l.generado_por = u.id;
 -- DATOS SEMILLA
 -- ============================================================
 
--- Usuario admin (contraseña: Admin2025! — hash bcrypt generado por NestJS al arrancar)
+-- Usuario admin: el hash es un marcador y no permite entrar. Ponle contraseña con el flujo de recuperación o un UPDATE con un hash bcrypt propio.
 INSERT INTO usuarios (id, username, password_hash, nombre_completo, correo, rol) VALUES
 ('a0000000-0000-0000-0000-000000000001','admin_sipae',
  '$2b$10$placeholder.hash.sera.reemplazado.por.nest',

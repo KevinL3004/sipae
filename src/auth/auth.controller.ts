@@ -8,12 +8,17 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { Throttle } from '@nestjs/throttler';
+
+// Rutas públicas sensibles: 5 intentos por minuto por IP.
+const ESTRICTO = { default: { limit: 5, ttl: 60_000 } };
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   // POST /api/v1/auth/login
+  @Throttle(ESTRICTO)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   login(@Body() dto: LoginDto) {
@@ -43,6 +48,7 @@ export class AuthController {
   }
 
   // POST /api/v1/auth/forgot-password
+  @Throttle(ESTRICTO)
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   forgotPassword(@Body() dto: ForgotPasswordDto) {
@@ -50,6 +56,7 @@ export class AuthController {
   }
 
   // POST /api/v1/auth/reset-password
+  @Throttle(ESTRICTO)
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   resetPassword(@Body() dto: ResetPasswordDto) {
