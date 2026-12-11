@@ -17,6 +17,20 @@ export class UsersService {
     return this.repo.findOne({ where: { username, activo: true } });
   }
 
+  // Solo para autenticación: incluye los hashes que normalmente no se seleccionan.
+  async findConSecretos(
+    where: { id?: string; username?: string },
+    conReset = false,
+  ): Promise<Usuario | null> {
+    const campos = ['u.passwordHash', 'u.refreshTokenHash'];
+    if (conReset) campos.push('u.resetTokenHash', 'u.resetTokenExpira');
+    const qb = this.repo.createQueryBuilder('u').addSelect(campos);
+    if (where.id) qb.where('u.id = :id', { id: where.id });
+    else if (where.username) qb.where('u.username = :username', { username: where.username });
+    else return null;
+    return qb.getOne();
+  }
+
   async findById(id: string): Promise<Usuario> {
     const u = await this.repo.findOne({ where: { id } });
     if (!u) throw new NotFoundException('Usuario no encontrado');
@@ -57,7 +71,8 @@ export class UsersService {
       correo: data.correo,
       rol: data.rol,
     });
-    return this.repo.save(usuario);
+    const guardado = await this.repo.save(usuario);
+    return this.findById(guardado.id);
   }
 
   async actualizarRefreshToken(id: string, hash: string | null): Promise<void> {
@@ -80,8 +95,8 @@ export class UsersService {
   }
 
   async validarResetToken(username: string, token: string): Promise<Usuario | null> {
-    const usuario = await this.repo.findOne({ where: { username } });
-    if (!usuario?.resetTokenHash) return null;
+    const usuario = await this.findConSecretos({ username }, true);
+    if (!usuario?.resetTokenHash || !usuario.resetTokenExpira) return null;
     if (usuario.resetTokenExpira < new Date()) return null;
     const ok = await bcrypt.compare(token, usuario.resetTokenHash);
     return ok ? usuario : null;
@@ -113,7 +128,6 @@ export class UsersService {
     }
     Object.assign(usuario, data);
     await this.repo.save(usuario);
-    const { passwordHash, refreshTokenHash, resetTokenHash, ...result } = usuario as any;
-    return result;
+    return this.findById(id);
   }
 }

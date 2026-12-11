@@ -8,7 +8,6 @@ import { UsersService } from '../users/users.service.js';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { LoginDto } from './dto/login.dto.js';
-import { RegisterDto } from './dto/register.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 
 @Injectable()
@@ -21,8 +20,8 @@ export class AuthService {
 
   // ── Login ────────────────────────────────────────────────
   async login(dto: LoginDto) {
-    const usuario = await this.usersService.findByUsername(dto.username);
-    if (!usuario) throw new UnauthorizedException('Credenciales incorrectas');
+    const usuario = await this.usersService.findConSecretos({ username: dto.username });
+    if (!usuario || !usuario.activo) throw new UnauthorizedException('Credenciales incorrectas');
 
     const passOk = await bcrypt.compare(dto.password, usuario.passwordHash);
     if (!passOk) throw new UnauthorizedException('Credenciales incorrectas');
@@ -49,21 +48,6 @@ export class AuthService {
     };
   }
 
-  // ── Register ─────────────────────────────────────────────
-  async register(dto: RegisterDto) {
-    const usuario = await this.usersService.crear(dto);
-    return {
-      ok: true,
-      mensaje: 'Usuario creado correctamente',
-      data: {
-        id:             usuario.id,
-        username:       usuario.username,
-        nombreCompleto: usuario.nombreCompleto,
-        rol:            usuario.rol,
-      },
-    };
-  }
-
   // ── Logout ────────────────────────────────────────────────
   async logout(userId: string) {
     await this.usersService.actualizarRefreshToken(userId, null);
@@ -72,8 +56,8 @@ export class AuthService {
 
   // ── Refresh token ─────────────────────────────────────────
   async refreshTokens(userId: string, refreshToken: string) {
-    const usuario = await this.usersService.findById(userId);
-    if (!usuario?.refreshTokenHash)
+    const usuario = await this.usersService.findConSecretos({ id: userId });
+    if (!usuario?.activo || !usuario.refreshTokenHash)
       throw new ForbiddenException('Acceso denegado');
 
     const coincide = await bcrypt.compare(refreshToken, usuario.refreshTokenHash);
@@ -102,15 +86,11 @@ export class AuthService {
     const resetToken = crypto.randomBytes(32).toString('hex');
     await this.usersService.guardarResetToken(usuario.id, resetToken);
 
-    // En producción aquí iría el envío por email o SMS.
-    // En desarrollo devolvemos el token directamente para probar en Postman.
+    // El token nunca se devuelve en la respuesta: se envía por correo (rediseño, sprint 0).
     return {
       ok: true,
-      mensaje: 'Token de recuperación generado. Válido por 30 minutos.',
-      data: {
-        reset_token: resetToken,   // ← quitar en producción
-        expira_en:   '30 minutos',
-      },
+      mensaje: 'Si el usuario existe, recibirá el token de recuperación.',
+      data: null,
     };
   }
 
@@ -126,7 +106,8 @@ export class AuthService {
 
   // ── Change password (usuario autenticado) ─────────────────
   async changePassword(userId: string, dto: ChangePasswordDto) {
-    const usuario = await this.usersService.findById(userId);
+    const usuario = await this.usersService.findConSecretos({ id: userId });
+    if (!usuario) throw new BadRequestException('Usuario no encontrado');
     const ok = await bcrypt.compare(dto.passwordActual, usuario.passwordHash);
     if (!ok) throw new BadRequestException('La contraseña actual es incorrecta');
 
