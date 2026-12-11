@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { AsignacionPresupuesto, EstadoAsignacion } from './asignacion-presupuesto.entity.js';
@@ -15,6 +15,8 @@ import { Inventario } from '../inventario/inventario.entity.js';
 import { MovimientoInventario, TipoMovimiento } from '../inventario/movimiento-inventario.entity.js';
 import { FacturaFelInvalida, emparejarAlimento, leerFacturaFel } from './factura-fel.js';
 import { cantidadEnInventario, tipoArchivoFactura } from './reglas-compra.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
+import { fechaLarga, quetzales } from '../notificaciones/avisos.js';
 
 const PLANES_PARA_COMPRAR = [EstadoPlan.APROBADO, EstadoPlan.EJECUTADO];
 const redondear2 = (n: number) => Math.round(n * 100) / 100;
@@ -35,6 +37,7 @@ export class ComprasService {
         @InjectRepository(Alimento)
         private readonly alimentoRepo: Repository<Alimento>,
         private readonly dataSource: DataSource,
+        @Optional() private readonly avisos?: NotificacionesService,
     ) { }
 
     private acceso(escuelaId: string | null | undefined, usuario: UsuarioToken) {
@@ -403,6 +406,14 @@ export class ComprasService {
                 }));
             }
         });
+        await this.avisos?.avisar(compra.usuario?.id, {
+            clave: `verificada:${compra.id}`,
+            tipo: 'compra_verificada',
+            escuelaId,
+            titulo: `Compra verificada en ${compra.plan.escuela.nombre}`,
+            mensaje: `La compra del ${fechaLarga(compra.fechaCompra)} por ${quetzales(Number(compra.totalGastadoQ))} quedó verificada y sumada al inventario.`,
+            enlace: '/compras/realizadas',
+        });
         return {
             ok: true,
             mensaje: sinInventario.length
@@ -423,6 +434,14 @@ export class ComprasService {
             revisadoPor: { id: usuario.sub } as any,
             revisadoEn: new Date(),
             motivoRechazo: dto.motivo.trim(),
+        });
+        await this.avisos?.avisar(compra.usuario?.id, {
+            clave: `rechazada:${compra.id}`,
+            tipo: 'compra_rechazada',
+            escuelaId: compra.plan.escuela.id,
+            titulo: `Compra rechazada en ${compra.plan.escuela.nombre}`,
+            mensaje: `La compra del ${fechaLarga(compra.fechaCompra)} por ${quetzales(Number(compra.totalGastadoQ))} fue rechazada. Motivo: ${dto.motivo.trim()}`,
+            enlace: '/compras/realizadas',
         });
         return { ok: true, mensaje: 'Compra rechazada' };
     }

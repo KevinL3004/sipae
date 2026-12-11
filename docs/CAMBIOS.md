@@ -5,6 +5,31 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
+## Sprint 5: avisos y recordatorios (11 de diciembre de 2026)
+
+### Qué cambió
+- **Avisos en el sistema.** Tabla nueva `notificaciones` (un aviso por persona y por `clave`, sin repetirse). La campana del encabezado muestra cuántos hay sin leer y la página `/notificaciones` los lista, con "marcar como leído" y "marcar todos".
+- **Recordatorios que se calculan solos** (`src/notificaciones/avisos.ts`, funciones puras con pruebas):
+  - **Compra próxima:** lo que el plan confirmado dice comprar hoy, mañana o pasado mañana (2 días antes). Va a la OPF.
+  - **Recepción pendiente:** compra registrada sin recepción. Va a la OPF.
+  - **Compra por verificar:** compra con factura y recepción. Va a la directora y a la técnico, menos a quien la registró.
+  - **Plan sin confirmar:** el periodo empieza en 7 días o menos y la OPF no ha confirmado el plan.
+  - **Cierre del periodo:** faltan 5 días o menos para que termine. Va a la OPF.
+  - Cuando el motivo desaparece (se registró la recepción, se verificó, se confirmó el plan) el aviso se marca como resuelto y deja de verse. Si vuelve a aplicar, se abre otra vez.
+  - Se recalculan al abrir los avisos (como máximo una vez por minuto por persona) y cada mañana con la tarea programada.
+- **Avisos de una sola vez:** a quien registró la compra le llega "Compra verificada" o "Compra rechazada" con el motivo.
+- El supervisor no recibe recordatorios (solo consulta).
+- **Correo diario.** `POST /api/v1/notificaciones/generar` recalcula todo y manda **un solo correo por persona** con lo nuevo desde el último correo. Se protege con el encabezado `x-cron-secret` (comparación en tiempo constante; sin `CRON_SECRET` responde 503, con clave mala 401; máximo 5 llamadas por minuto). Cada persona puede apagar el correo en la página de avisos (`PATCH /notificaciones/preferencias`, columna `usuarios.avisos_correo`). Sin `BREVO_API_KEY` no se manda nada.
+- Limpieza: se borran los avisos resueltos hace más de 30 días y los avisos leídos de una sola vez con más de 60 días.
+- **Tarea programada** `.github/workflows/avisos.yml`: todos los días a las 7:00 de Guatemala (13:00 UTC) llama al endpoint, con reintentos porque Render gratis tarda en despertar. También se puede correr a mano desde la pestaña Actions.
+
+### Qué hay que hacer
+1. Correr `sql/migrations/20261215_sprint5_avisos.sql` en Neon **antes** de pasar el backend a producción (agrega `usuarios.avisos_correo` y la tabla `notificaciones`; se puede correr más de una vez).
+2. Generar una clave larga (`openssl rand -hex 32`) y ponerla igual en dos lugares: `CRON_SECRET` en Render y el secreto `CRON_SECRET` del repo `sipae` en GitHub.
+3. GitHub solo corre tareas programadas desde la rama por defecto del repo. La de `sipae` es `main` (el prototipo viejo), así que hay que cambiarla a `master`.
+
+---
+
 ## Sprint 4: compras por escuela, factura en la base, recepción y verificación (11 de diciembre de 2026)
 
 ### Qué cambió

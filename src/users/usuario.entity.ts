@@ -44,6 +44,10 @@ export class Usuario {
   @Column({ default: true })
   activo: boolean;
 
+  // Si recibe por correo el resumen diario de avisos. Cada quien lo cambia en Avisos.
+  @Column({ name: 'avisos_correo', default: true })
+  avisosCorreo: boolean;
+
   @Column({ name: 'ultimo_acceso', nullable: true, type: 'timestamptz' })
   ultimoAcceso: Date;
 

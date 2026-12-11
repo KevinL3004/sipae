@@ -15,6 +15,7 @@ import { LiquidacionesModule } from './liquidaciones/liquidaciones.module.js';
 import { CorreoModule } from './correo/correo.module.js';
 import { PlanificacionModule } from './planificacion/planificacion.module.js';
 import { PlanesModule } from './planes/planes.module.js';
+import { NotificacionesModule } from './notificaciones/notificaciones.module.js';
 import { validarEntorno } from './config/env.js';
 
 // Compatibilidad con __dirname en ES Modules
@@ -57,6 +58,7 @@ const __dirname = dirname(__filename);
     LiquidacionesModule,
     PlanificacionModule,
     PlanesModule,
+    NotificacionesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

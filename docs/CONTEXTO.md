@@ -149,7 +149,7 @@ Dos repos (decisión de Kevin: un cambio en uno no afecta al otro; Render y Clou
 El código CodeIgniter viejo de `sipae` queda en la etiqueta `legacy-ci4`. Este documento vive en `sipae/docs/` y el frontend lo enlaza desde su README.
 
 - Correo: Brevo (API transaccional) desde el backend.
-- Recordatorios: cron externo (GitHub Actions) que llama a un endpoint protegido, porque el plan gratis de Render se duerme.
+- Recordatorios: cron externo (GitHub Actions, `.github/workflows/avisos.yml`, 7:00 de Guatemala) que llama a `POST /api/v1/notificaciones/generar` con el encabezado `x-cron-secret`, porque el plan gratis de Render se duerme. Manda un correo diario por persona con sus avisos nuevos; cada quien lo puede apagar. Las preparaciones todavía no tienen recordatorio porque no existe la pantalla para marcarlas.
 - Archivos: el disco de Render se borra en cada despliegue. Los PDF de menús se guardan en la base (columna `documento_contenido`, máximo 20 MB). Las facturas de compra también se guardan en la base (`factura_contenido`, máximo 8 MB) desde el sprint 4. Las actas siguen pendientes.
 
 Módulos del backend:
@@ -200,7 +200,7 @@ Frontend (repo `angular`, rama `main`): `npm ci && npm start` → http://localho
 
 Despliegue: un push a `master` (sipae) despliega en Render; un push a `main` (angular) despliega en Cloudflare Pages.
 
-Variables de entorno del backend: ver `.env.example`. En Render deben existir todas las obligatorias, además de `FRONTEND_URL`, `BREVO_API_KEY` y `MAIL_FROM`. Para leer menús con IA, `GEMINI_API_KEY` (opcional).
+Variables de entorno del backend: ver `.env.example`. En Render deben existir todas las obligatorias, además de `FRONTEND_URL`, `BREVO_API_KEY`, `MAIL_FROM` y `CRON_SECRET` (el mismo valor va en el secreto `CRON_SECRET` del repo en GitHub). Para leer menús con IA, `GEMINI_API_KEY` (opcional).
 
 ## 12. Glosario
 

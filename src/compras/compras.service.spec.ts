@@ -18,7 +18,7 @@ const sumaRepo = (comprometido: number) => ({
   },
 });
 
-const plan = (estado = EstadoPlan.APROBADO) => ({ id: 'p', estado, escuela: { id: 'e' }, asignacion: { id: 'as', montoTotalQ: 500 } });
+const plan = (estado = EstadoPlan.APROBADO) => ({ id: 'p', estado, escuela: { id: 'e', nombre: 'EORM' }, asignacion: { id: 'as', montoTotalQ: 500 } });
 const opf = { sub: 'u1', rol: 'secretaria_opf' };
 const director = { sub: 'u2', rol: 'director' };
 const dto = (extra: Record<string, unknown> = {}) => ({
@@ -33,8 +33,9 @@ function servicio(opciones: { plan?: any; compra?: any; asignado?: boolean; comp
   const usuarioEscuela = repo({ exists: vi.fn().mockResolvedValue(opciones.asignado ?? true) });
   const manager = { update: vi.fn().mockResolvedValue({ affected: 1 }), findOne: vi.fn().mockResolvedValue({ id: 'inv' }), save: vi.fn(x => x), create: vi.fn((_e, x) => x) };
   const dataSource = { transaction: vi.fn(async (fn: any) => fn(manager)) };
-  const svc = new ComprasService(repo() as any, provRepo as any, planRepo as any, compraRepo as any, usuarioEscuela as any, repo() as any, dataSource as any);
-  return { svc, compraRepo, manager };
+  const avisos = { avisar: vi.fn() };
+  const svc = new ComprasService(repo() as any, provRepo as any, planRepo as any, compraRepo as any, usuarioEscuela as any, repo() as any, dataSource as any, avisos as any);
+  return { svc, compraRepo, manager, avisos };
 }
 
 describe('registrar compra', () => {
@@ -71,7 +72,7 @@ describe('registrar compra', () => {
 describe('verificar compra', () => {
   const lista = (extra: Record<string, unknown> = {}) => ({
     id: 'c1', estado: EstadoCompra.REGISTRADA, plan: plan(), usuario: { id: 'u1' },
-    numeroFactura: 'A-1', facturaTamanoBytes: 2000, proveedor: { nit: '1234567' },
+    numeroFactura: 'A-1', facturaTamanoBytes: 2000, proveedor: { nit: '1234567' }, fechaCompra: '2026-12-01',
     recibidoEn: new Date(), recepcionConforme: true, totalGastadoQ: 45,
     items: [{ cantidadComprada: 10, precioUnitarioQ: 4.5, unidad: 'lb', alimento: { id: 'a1', nombre: 'Arroz', unidadInventario: 'lb' } }],
     ...extra,
@@ -98,6 +99,15 @@ describe('verificar compra', () => {
   it('el rechazo necesita otra persona', async () => {
     const { svc } = servicio({ compra: lista() });
     await expect(svc.rechazarCompra('c1', { motivo: 'No coincide' }, opf)).rejects.toThrow('Otra persona');
+  });
+
+  it('avisa a quien registró cuando la compra se rechaza', async () => {
+    const { svc, avisos } = servicio({ compra: lista() });
+    await svc.rechazarCompra('c1', { motivo: 'Falta el sello' }, director);
+    expect(avisos.avisar).toHaveBeenCalledWith('u1', expect.objectContaining({
+      tipo: 'compra_rechazada', clave: 'rechazada:c1',
+    }));
+    expect(avisos.avisar.mock.calls[0][1].mensaje).toContain('Motivo: Falta el sello');
   });
 });
 

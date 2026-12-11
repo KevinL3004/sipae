@@ -1,0 +1,31 @@
+name: Recordatorios diarios
+
+# Cada mañana a las 7:00 de Guatemala (13:00 UTC) pide a la API que calcule los recordatorios
+# y mande el correo del día. Render gratis se duerme, por eso lo despierta y reintenta.
+# GitHub solo corre tareas programadas desde la rama principal del repo (master).
+on:
+  schedule:
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Generar avisos y enviar correos
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          API_URL: ${{ vars.SIPAE_API_URL || 'https://sipae.onrender.com' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::Falta el secreto CRON_SECRET en el repo; no se generaron avisos."
+            exit 0
+          fi
+          curl -fsS --retry 6 --retry-delay 20 --retry-all-errors --max-time 120 \
+            -X POST "$API_URL/api/v1/notificaciones/generar" \
+            -H "x-cron-secret: $CRON_SECRET" \
+            -o respuesta.json
+          jq -r '.mensaje' respuesta.json

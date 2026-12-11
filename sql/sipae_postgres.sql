@@ -45,6 +45,7 @@ CREATE TABLE usuarios (
     correo              VARCHAR(150) UNIQUE,
     rol                 rol_usuario NOT NULL,
     activo              BOOLEAN     NOT NULL DEFAULT TRUE,
+    avisos_correo       BOOLEAN     NOT NULL DEFAULT TRUE,
     ultimo_acceso       TIMESTAMPTZ,
     refresh_token_hash  TEXT,
     reset_token_hash    TEXT,
@@ -641,6 +642,27 @@ INSERT INTO usuarios (id, persona_id, username, password_hash, correo, rol) VALU
 ('a0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','admin_sipae',
  '$2b$10$placeholder.hash.sera.reemplazado.por.nest',
  'admin@sipae.edu.gt','tecnico_mineduc');
+
+-- ============================================================
+-- TABLA: notificaciones (avisos y recordatorios, sprint 5)
+-- ============================================================
+CREATE TABLE notificaciones (
+    id                 UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
+    usuario_id         UUID         NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    escuela_id         UUID         REFERENCES escuelas(id) ON DELETE CASCADE,
+    tipo               VARCHAR(40)  NOT NULL,
+    clave              VARCHAR(120) NOT NULL,
+    titulo             VARCHAR(200) NOT NULL,
+    mensaje            TEXT         NOT NULL,
+    enlace             VARCHAR(120) NOT NULL,
+    leida_en           TIMESTAMPTZ,
+    resuelta_en        TIMESTAMPTZ,
+    correo_enviado_en  TIMESTAMPTZ,
+    creado_en          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_notificaciones_usuario_clave UNIQUE (usuario_id, clave)
+);
+CREATE INDEX idx_notificaciones_pendientes
+    ON notificaciones (usuario_id, creado_en DESC) WHERE resuelta_en IS NULL;
 
 -- Catálogo de alimentos INCAP 2021
 INSERT INTO alimentos (nombre, grupo, kcal_por_100g, proteina_g, carbohidratos_g, grasas_g, precio_ref_q, unidad_inventario) VALUES
