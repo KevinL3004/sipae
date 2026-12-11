@@ -5,7 +5,24 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
-## Sesión, colores y llenado de formularios con IA (12 de diciembre de 2026)
+## Lectura de facturas FEL sin IA (11 de diciembre de 2026)
+
+### Qué cambió
+- `POST /compras/factura-fel/:escuelaId` recibe el archivo XML de una factura electrónica (FEL) de la SAT en el campo `xml` (hasta 2 MB). Lo pueden usar la técnico, la directora y la OPF; quien no es técnico necesita estar asignado a la escuela.
+- El XML se lee en el servidor de SIPAE con `fast-xml-parser`, **sin IA**, así que los datos de la factura no salen a ningún servicio externo. No guarda nada: devuelve una propuesta y la persona revisa y guarda la compra como antes.
+- Devuelve número (serie-número), autorización, fecha, total, proveedor (busca entre los proveedores activos de la escuela por NIT y luego por nombre), artículos con cantidad, unidad y precio, y `faltan` (proveedor, alimentos sin pareja y siempre el plan de compra).
+  - El precio unitario sale de Total ÷ Cantidad, para que los descuentos queden incluidos.
+  - Los alimentos se emparejan con el catálogo solo cuando el nombre coincide sin dudas; si no, la persona lo elige.
+  - En la factura especial (FESP) el vendedor es el receptor y su DPI (CUI) no se devuelve ni se guarda.
+  - Rechaza archivos con DOCTYPE o ENTITY y facturas que no estén en quetzales.
+- Frontend: en **Registrar compra** hay un botón **Leer factura FEL (XML)**; lo demás se puede seguir llenando a mano. Elegir el plan después no borra los artículos de la factura.
+
+### Qué hay que hacer
+Nada. No hay migración ni variables nuevas.
+
+---
+
+## Sesión, colores y llenado de formularios con IA (11 de diciembre de 2026)
 
 ### Qué cambió
 - **Sesión**: un solo token que dura 15 minutos (fijo en el código, ya no lee `JWT_EXPIRES_IN`). Se quitó el refresh token y los endpoints `/auth/refresh` y `/auth/logout`.

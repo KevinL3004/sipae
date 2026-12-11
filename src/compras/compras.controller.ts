@@ -4,7 +4,7 @@ import {
     UseInterceptors, Res
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
+import { diskStorage, memoryStorage } from 'multer';
 import type { Response } from 'express';
 import { mkdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -48,6 +48,24 @@ export class ComprasController {
     @Roles('tecnico_mineduc')
     cerrarAsignacion(@Param('id', ParseUUIDPipe) id: string) {
         return this.comprasService.cerrarAsignacion(id);
+    }
+
+    // POST /api/v1/compras/factura-fel/:escuelaId — lee el XML de la factura electrónica (FEL)
+    // y propone los datos de la compra. Se lee en el servidor, sin IA, y no se guarda.
+    @Post('factura-fel/:escuelaId')
+    @Roles('tecnico_mineduc', 'director', 'secretaria_opf')
+    @UseInterceptors(FileInterceptor('xml', {
+        storage: memoryStorage(),
+        limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+        fileFilter: (_request, file, callback) => {
+            const valid = extname(file.originalname).toLowerCase() === '.xml'
+                && ['text/xml', 'application/xml', 'application/octet-stream'].includes(file.mimetype);
+            callback(valid ? null : new BadRequestException('Sube el archivo XML de la factura (termina en .xml)'), valid);
+        },
+    }))
+    leerFacturaFel(@Param('escuelaId', ParseUUIDPipe) escuelaId: string, @UploadedFile() file: Express.Multer.File, @Req() req: any) {
+        if (!file?.buffer?.length) throw new BadRequestException('Sube el archivo XML de la factura');
+        return this.comprasService.leerFacturaFel(escuelaId, file.buffer.toString('utf8'), req.user);
     }
 
     // ── Proveedores ───────────────────────────────────────────

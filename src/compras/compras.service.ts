@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { unlink } from 'node:fs/promises';
@@ -14,6 +14,9 @@ import { CreatePlanDto } from './dto/create-plan.dto.js';
 import { CreateCompraDto } from './dto/create-compra.dto.js';
 import { TecnicoMineduc } from '../escuelas/tecnico-mineduc.entity.js';
 import type { Express } from 'express';
+import { UsuarioEscuela } from '../escuelas/usuario-escuela.entity.js';
+import { Alimento } from '../menus/alimento.entity.js';
+import { FacturaFelInvalida, emparejarAlimento, leerFacturaFel } from './factura-fel.js';
 
 @Injectable()
 export class ComprasService {
@@ -32,7 +35,57 @@ export class ComprasService {
         private readonly itemCompraRepo: Repository<ItemCompra>,
         @InjectRepository(TecnicoMineduc)
         private readonly tecnicoRepo: Repository<TecnicoMineduc>,
+        @InjectRepository(UsuarioEscuela)
+        private readonly usuarioEscuelaRepo: Repository<UsuarioEscuela>,
+        @InjectRepository(Alimento)
+        private readonly alimentoRepo: Repository<Alimento>,
     ) { }
+
+    // ── Factura FEL (XML de la SAT) ──────────────────────────
+    // Propone los datos de la compra a partir del XML. No guarda nada.
+    async leerFacturaFel(escuelaId: string, xml: string, usuario: { sub: string; rol: string }) {
+        if (usuario.rol !== 'tecnico_mineduc') {
+            const asignado = await this.usuarioEscuelaRepo.exists({
+                where: { escuela: { id: escuelaId }, usuario: { id: usuario.sub }, activo: true },
+            });
+            if (!asignado) throw new ForbiddenException('No tienes acceso a esta escuela');
+        }
+        let factura;
+        try {
+            factura = leerFacturaFel(xml);
+        } catch (error) {
+            if (error instanceof FacturaFelInvalida) throw new BadRequestException(error.message);
+            throw error;
+        }
+        if (factura.moneda !== 'GTQ') throw new BadRequestException('La factura no está en quetzales');
+
+        const nitLimpio = (nit: string | null | undefined) => (nit ?? '').replace(/[-\s]/g, '').toUpperCase();
+        const nombreLimpio = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        const proveedores = await this.provRepo.find({ where: { escuela: { id: escuelaId }, activo: true } });
+        const proveedor = (factura.vendedor.nit && proveedores.find(p => nitLimpio(p.nit) === factura.vendedor.nit))
+            || proveedores.find(p => nombreLimpio(p.nombre) === nombreLimpio(factura.vendedor.nombre))
+            || null;
+        const alimentos = await this.alimentoRepo.find({ select: { id: true, nombre: true } });
+        const items = factura.items.map(item => ({ ...item, alimentoId: emparejarAlimento(item.descripcion, alimentos) }));
+
+        const faltan: string[] = [];
+        if (!proveedor) faltan.push('Proveedor');
+        const sinAlimento = items.filter(i => !i.alimentoId).length;
+        if (sinAlimento) faltan.push(sinAlimento === 1 ? 'El alimento de 1 renglón' : `El alimento de ${sinAlimento} renglones`);
+        faltan.push('Plan de compra');
+
+        return {
+            numeroFactura: factura.serie && factura.numero ? `${factura.serie}-${factura.numero}` : null,
+            autorizacion: factura.autorizacion,
+            tipo: factura.tipo,
+            fechaCompra: factura.fecha,
+            totalGastadoQ: factura.totalQ,
+            proveedorId: proveedor?.id ?? null,
+            vendedor: factura.vendedor,
+            items,
+            faltan,
+        };
+    }
 
     // ── Asignaciones ─────────────────────────────────────────
     async getAsignaciones(escuelaId: string) {

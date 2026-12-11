@@ -131,6 +131,7 @@ Cómo está hecho (sprint 2):
 - El PDF se manda completo (lee páginas escaneadas) y la respuesta sale en JSON con un esquema fijo (`src/ia/extraccion-menu.ts`). Máximo 20 MB por PDF.
 - Si se acaba la cuota gratuita (error 429), el sistema lo dice y la técnico puede capturar a mano o intentar más tarde. La cuota exacta se ve en aistudio.google.com y cambia según Google.
 - Llenado de formularios (`src/ia/formularios-ia.ts`): escuela, periodo, montos y alimento, desde PDF o foto. Cada formulario tiene botón "Llenar a mano". Solo documentos públicos: el nivel gratuito de Gemini pide no enviar datos personales, así que Personas, Usuarios, Proveedores y Facturas se llenan a mano.
+- Facturas FEL (`src/compras/factura-fel.ts`): la compra se llena desde el XML de la factura electrónica de la SAT, leído en el servidor sin IA (`POST /compras/factura-fel/:escuelaId`). En FESP se descarta el CUI del vendedor.
 - En el nivel gratuito Google puede usar lo enviado para mejorar sus productos. Por eso solo se envían los PDF oficiales de menús, que son públicos y no tienen datos personales. Nunca enviar documentos con datos de estudiantes o personas.
 - Cada lectura queda en `ia_registros`: huella SHA-256 del PDF, versión de instrucciones, respuesta, tokens y la decisión de la técnico (aceptada, editada o rechazada).
 - Costo: Q0 mientras se use el nivel gratuito.
