@@ -5,7 +5,7 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
-## Sprint 1 — Personas y usuarios (en la rama rediseno)
+## Sprint 1 — Personas y usuarios (en producción desde 2026-12-11)
 
 ### Qué cambió
 - Nueva tabla `personas` (nombres, apellidos, teléfono, correo de contacto). Sin DPI ni cuentas bancarias.
@@ -17,7 +17,7 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 - Se borró `sql/init.sql/sipae_postgres (1).sql`, una copia vieja que no se usaba.
 
 ### Qué hay que hacer antes de desplegar
-1. Correr `sql/migrations/20261211_personas.sql` en la consola SQL de Neon. Crea una persona por cada usuario existente con su nombre actual; se puede correr dos veces sin daño.
+1. ✅ Correr `sql/migrations/20261211_personas.sql` en la consola SQL de Neon (hecho el 2026-12-11). Crea una persona por cada usuario existente con su nombre actual; se puede correr dos veces sin daño.
 2. Desplegar backend y frontend juntos, porque el formulario de usuarios cambia.
 
 ## Sprint 0 — Base del rediseño (en producción desde 2026-12-11)
