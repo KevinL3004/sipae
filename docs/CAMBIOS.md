@@ -16,12 +16,14 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 - `docker-compose.yml` lee las contraseñas de `.env` (ya no van escritas en el repo). Nuevo `.env.example`.
 - CI en GitHub Actions: lint, pruebas y build en cada push.
 - Documentos `docs/CONTEXTO.md` y `docs/CAMBIOS.md`.
+- Frontend (repo `angular`, rama `rediseno`): diseño responsivo (menú lateral que se abre con un botón en pantallas de 900 px o menos, formularios en una columna, tablas que se desplazan dentro de su tarjeta) y la pantalla de nueva contraseña lee el enlace del correo.
 
 ### Qué hay que hacer antes de desplegar
 1. En Render, revisar que `JWT_SECRET` y `JWT_REFRESH_SECRET` sean distintos y tengan 32 caracteres o más. Si no, generar nuevos con
    `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` (cerrará las sesiones abiertas).
 2. En Render, agregar `FRONTEND_URL=https://sipae.sipaescolar.com` (más orígenes separados por coma si hace falta).
 3. En Render, agregar `BREVO_API_KEY`, `MAIL_FROM` y `MAIL_FROM_NAME`. El remitente debe estar verificado en Brevo.
+4. Desplegar backend y frontend juntos: el frontend nuevo ya no espera el token en la respuesta.
 
 ## 2026-12-11 — Arreglo de seguridad (en master)
 

@@ -168,7 +168,7 @@ Módulos del backend:
 - Montos y umbrales legales en configuración, no en el código.
 - Nombres en español para el dominio.
 - Cada cambio de comportamiento se anota en `docs/CAMBIOS.md`.
-- Frontend responsivo: cada pantalla se usa desde un celular (ancho 360 px) sin scroll horizontal; las tablas pasan a tarjetas en pantallas chicas.
+- Frontend responsivo: cada pantalla se usa desde un celular (ancho 360 px) sin scroll horizontal; las tablas se desplazan dentro de su tarjeta, sin mover la página; el menú lateral se abre con un botón.
 
 ## 11. Cómo correrlo
 
