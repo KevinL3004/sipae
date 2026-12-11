@@ -21,6 +21,14 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 - Proveedores: `acreditadoMaga` y `municipio`. Periodos: `minimoAgriculturaFamiliar` (0 a 100).
 - Conciliación de compras: suma lo planeado por alimento, porque ahora un perecedero aparece una vez por semana.
 - Nueva tabla `plan_dias`; `items_plan_compra` gana proveedor y origen.
+- `GET /planes/escuelas`: escuelas que ve cada uno (la técnico todas, la OPF las suyas). `GET /planes?escuelaId` devuelve también los grupos de raciones de cada asignación.
+- Volver a generar un borrador conserva los precios y proveedores que la OPF ya había puesto.
+- Frontend (repo `angular`, rama `rediseno`):
+  - **Compras** abre la nueva página del plan: asignaciones de la escuela, generar o volver a generar, resumen (costo contra monto, agricultura familiar, días), pestañas Compras, Menú por día y Por semana, y confirmar. La OPF edita fecha, cantidad, precio y proveedor; la técnico solo mira. En teléfono las tablas se ven como tarjetas y se puede imprimir.
+  - **Alimentos**: la técnico edita precio de referencia, unidad, fuente, fecha, zona, perecedero, vida útil y origen, con una ayuda para pasar el precio de MAGA (quintal, arroba, ciento, docena) a la unidad de compra. Avisa cuántos alimentos no tienen precio.
+  - **Proveedores**: municipio y "acreditado por MAGA" al crearlos, con insignia en la lista.
+  - **Planificación > Periodos**: mínimo de agricultura familiar.
+  - El docente encargado ya ve Compras.
 
 ### Qué hay que hacer antes de desplegar
 1. Correr `sql/migrations/20261213_sprint3.sql` en la consola SQL de Neon. Se puede correr dos veces y no borra datos.

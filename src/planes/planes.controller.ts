@@ -20,6 +20,12 @@ export class PlanesController {
     return this.servicio.listar(escuelaId, req.user);
   }
 
+  @Get('escuelas')
+  @Roles('tecnico_mineduc', ...OPF)
+  misEscuelas(@Req() req: any) {
+    return this.servicio.misEscuelas(req.user);
+  }
+
   @Get(':id')
   @Roles('tecnico_mineduc', ...OPF)
   detalle(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {

@@ -11,6 +11,7 @@ import { Alimento } from '../menus/alimento.entity.js';
 import { vincularAlimentos } from '../menus/catalogo.js';
 import { Inventario } from '../inventario/inventario.entity.js';
 import { UsuarioEscuela } from '../escuelas/usuario-escuela.entity.js';
+import { Escuela } from '../escuelas/escuela.entity.js';
 import { PlanDia } from './plan-dia.entity.js';
 import { ActualizarItemPlanDto, DiasPlanDto, GenerarPlanDto } from './dto/plan.dto.js';
 import {
@@ -48,6 +49,16 @@ export class PlanesService {
     if (!asignado) throw new ForbiddenException('No tienes acceso a esta escuela');
   }
 
+  // ── Escuelas que la persona puede ver: todas para la técnico, las suyas para la OPF ──
+  async misEscuelas(usuario: Usuario) {
+    const escuelas = usuario.rol === 'tecnico_mineduc'
+      ? await this.dataSource.getRepository(Escuela).find({ where: { activa: true }, order: { nombre: 'ASC' } })
+      : (await this.usuarioEscuelaRepo.find({ where: { usuario: { id: usuario.sub }, activo: true } }))
+        .map(v => v.escuela).filter(e => e.activa)
+        .sort((a, b) => a.nombre.localeCompare(b.nombre));
+    return escuelas.map(e => ({ id: e.id, nombre: e.nombre, municipio: e.municipio, departamento: e.departamento }));
+  }
+
   // ── Lista para la OPF: sus asignaciones y el plan de cada una ──
   async listar(escuelaId: string, usuario: Usuario) {
     await this.asegurarAcceso(escuelaId, usuario);
@@ -58,9 +69,17 @@ export class PlanesService {
     const planes = asignaciones.length
       ? await this.planRepo.find({ where: { asignacion: { id: In(asignaciones.map(a => a.id)) } }, order: { generadoEn: 'DESC' } })
       : [];
+    // Grupos de beneficiarios de cada menú, para escoger uno cuando hay varios.
+    const menuIds = [...new Set(asignaciones.map(a => a.menu.id))];
+    const filas: { menuId: string; grupo: string }[] = menuIds.length
+      ? await this.racionRepo.createQueryBuilder('r')
+        .select('r.menu_id', 'menuId').addSelect('r.grupo_beneficiario', 'grupo')
+        .where('r.menu_id IN (:...menuIds)', { menuIds }).distinct(true).getRawMany()
+      : [];
     return asignaciones.map(a => {
       const plan = planes.find(p => p.asignacion.id === a.id);
       return {
+        grupos: filas.filter(f => f.menuId === a.menu.id).map(f => f.grupo).sort(),
         asignacion: {
           id: a.id, estado: a.estado, menu: { id: a.menu.id, nombre: a.menu.nombre },
           periodoInicio: a.periodoInicio, periodoFin: a.periodoFin,
@@ -102,7 +121,7 @@ export class PlanesService {
     plan.grupoBeneficiario = grupo;
     plan.numEstudiantes = estudiantes;
     const id = await this.dataSource.transaction(em =>
-      this.calcularYGuardar(em, plan, asignacion, dias, renglones, new Map()));
+      this.calcularYGuardar(em, plan, asignacion, dias, renglones, this.preferencias(plan)));
     return this.detalle(id, usuario);
   }
 
@@ -124,16 +143,8 @@ export class PlanesService {
     if (asignacion.diasEfectivos && fechas.size > asignacion.diasEfectivos) {
       throw new BadRequestException(`El periodo tiene ${asignacion.diasEfectivos} días efectivos`);
     }
-    // Se conservan el precio y el proveedor que la OPF ya había puesto a cada alimento.
-    const preferencias = new Map<string, { precio: number | null; proveedorId: string | null }>();
-    for (const item of plan.items ?? []) {
-      preferencias.set(item.alimento.id, {
-        precio: item.precioUnitarioQ == null ? null : Number(item.precioUnitarioQ),
-        proveedorId: item.proveedorId,
-      });
-    }
     await this.dataSource.transaction(em =>
-      this.calcularYGuardar(em, plan, asignacion, dto.dias.map(d => ({ fecha: d.fecha, opcionCodigo: d.opcionCodigo })), renglones, preferencias));
+      this.calcularYGuardar(em, plan, asignacion, dto.dias.map(d => ({ fecha: d.fecha, opcionCodigo: d.opcionCodigo })), renglones, this.preferencias(plan)));
     return this.detalle(planId, usuario);
   }
 
@@ -258,6 +269,18 @@ export class PlanesService {
   }
 
   // ── Apoyo ──
+  // Precio y proveedor que la OPF ya puso a cada alimento; se conservan al recalcular.
+  private preferencias(plan: PlanCompra) {
+    const preferencias = new Map<string, { precio: number | null; proveedorId: string | null }>();
+    for (const item of plan.items ?? []) {
+      preferencias.set(item.alimento.id, {
+        precio: item.precioUnitarioQ == null ? null : Number(item.precioUnitarioQ),
+        proveedorId: item.proveedorId,
+      });
+    }
+    return preferencias;
+  }
+
   private async planEditable(planId: string, usuario: Usuario) {
     const plan = await this.planRepo.findOne({ where: { id: planId } });
     if (!plan) throw new NotFoundException('Plan no encontrado');
