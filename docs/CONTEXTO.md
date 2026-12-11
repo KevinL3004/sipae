@@ -126,11 +126,13 @@ Reglas de la IA:
 - La clave del proveedor de IA vive solo en variables de entorno del backend.
 
 Cómo está hecho (sprint 2):
-- Modelo: Claude (`IA_MODELO`, por defecto `claude-opus-5-5`) con la API de Anthropic. Clave en `ANTHROPIC_API_KEY`, solo en Render. Sin clave, el botón "Leer con IA" responde que no está configurado y todo lo demás funciona.
+- Modelo: Gemini de Google en su nivel gratuito (`IA_MODELO`, por defecto `gemini-3.8-flash`), llamado por REST sin librerías extra. Clave en `GEMINI_API_KEY`, solo en Render; se saca gratis en aistudio.google.com. Sin clave, el botón "Leer con IA" responde que no está configurado y todo lo demás funciona.
+- Por qué gratis: las escuelas públicas no tienen presupuesto para pagar IA (decisión de Kevin, 2026-12-11).
 - El PDF se manda completo (lee páginas escaneadas) y la respuesta sale en JSON con un esquema fijo (`src/ia/extraccion-menu.ts`). Máximo 20 MB por PDF.
-- Si Claude se niega a responder por sus filtros de seguridad, el servidor reintenta con otro modelo (fallback del lado de Anthropic).
+- Si se acaba la cuota gratuita (error 429), el sistema lo dice y la técnico puede capturar a mano o intentar más tarde. La cuota exacta se ve en aistudio.google.com y cambia según Google.
+- En el nivel gratuito Google puede usar lo enviado para mejorar sus productos. Por eso solo se envían los PDF oficiales de menús, que son públicos y no tienen datos personales. Nunca enviar documentos con datos de estudiantes o personas.
 - Cada lectura queda en `ia_registros`: huella SHA-256 del PDF, versión de instrucciones, respuesta, tokens y la decisión de la técnico (aceptada, editada o rechazada).
-- Costo aproximado: entre US$0.50 y US$1 por menú de 30 a 40 páginas (estimado, depende de las páginas).
+- Costo: Q0 mientras se use el nivel gratuito.
 
 ## 8. Arquitectura
 
@@ -195,7 +197,7 @@ Frontend (repo `angular`, rama `main`): `npm ci && npm start` → http://localho
 
 Despliegue: un push a `master` (sipae) despliega en Render; un push a `main` (angular) despliega en Cloudflare Pages.
 
-Variables de entorno del backend: ver `.env.example`. En Render deben existir todas las obligatorias, además de `FRONTEND_URL`, `BREVO_API_KEY` y `MAIL_FROM`. Para leer menús con IA, `ANTHROPIC_API_KEY` (opcional).
+Variables de entorno del backend: ver `.env.example`. En Render deben existir todas las obligatorias, además de `FRONTEND_URL`, `BREVO_API_KEY` y `MAIL_FROM`. Para leer menús con IA, `GEMINI_API_KEY` (opcional).
 
 ## 12. Glosario
 
