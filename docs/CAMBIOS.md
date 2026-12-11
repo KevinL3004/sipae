@@ -5,7 +5,7 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
-## Sprint 0 — Base del rediseño (en curso)
+## Sprint 0 — Base del rediseño (en producción desde 2026-12-11)
 
 ### Qué cambió
 - Correo transaccional con Brevo (`src/correo`). Sin `BREVO_API_KEY` y `MAIL_FROM` no se envía nada y queda un aviso en el log.
@@ -24,6 +24,7 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 2. En Render, agregar `FRONTEND_URL=https://sipae.sipaescolar.com` (más orígenes separados por coma si hace falta).
 3. En Render, agregar `BREVO_API_KEY`, `MAIL_FROM` y `MAIL_FROM_NAME`. El remitente debe estar verificado en Brevo.
 4. Desplegar backend y frontend juntos: el frontend nuevo ya no espera el token en la respuesta.
+5. Pendiente: autenticar `sipaescolar.com` en Brevo (Remitentes, dominios e IP → Dominios) y agregar el remitente `notificaciones@sipaescolar.com`. Hasta entonces Brevo rechaza los correos.
 
 ## 2026-12-11 — Arreglo de seguridad (en master)
 
