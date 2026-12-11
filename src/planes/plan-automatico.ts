@@ -93,6 +93,8 @@ export function unidadBase(unidad: string | null | undefined): { unidad: string;
   if (['oz', 'onza', 'onzas'].includes(u)) return { unidad: 'lb', factor: 1 / 16 };
   if (['g', 'gr', 'gramo', 'gramos'].includes(u)) return { unidad: 'lb', factor: 1 / 453.59237 };
   if (['kg', 'kilo', 'kilos', 'kilogramo', 'kilogramos'].includes(u)) return { unidad: 'lb', factor: 2.20462262 };
+  if (['qq', 'quintal', 'quintales'].includes(u)) return { unidad: 'lb', factor: 100 };
+  if (['arroba', 'arrobas'].includes(u)) return { unidad: 'lb', factor: 25 };
   if (['l', 'lt', 'litro', 'litros'].includes(u)) return { unidad: 'litro', factor: 1 };
   if (['ml', 'mililitro', 'mililitros'].includes(u)) return { unidad: 'litro', factor: 1 / 1000 };
   if (['u', 'und', 'unidad', 'unidades', 'unid'].includes(u)) return { unidad: 'unidad', factor: 1 };

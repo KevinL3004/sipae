@@ -1,4 +1,4 @@
-import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
 
@@ -14,6 +14,7 @@ export class RolesGuard implements CanActivate {
     if (!rolesRequeridos) return true;
 
     const { user } = context.switchToHttp().getRequest();
-    return rolesRequeridos.includes(user.rol);
+    if (rolesRequeridos.includes(user?.rol)) return true;
+    throw new ForbiddenException('Tu rol no puede hacer esta acción');
   }
 }

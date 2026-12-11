@@ -8,7 +8,6 @@ import { PlanCompra } from './plan-compra.entity.js';
 import { ItemPlanCompra } from './item-plan-compra.entity.js';
 import { CompraRealizada } from './compra-realizada.entity.js';
 import { ItemCompra } from './item-compra.entity.js';
-import { TecnicoMineduc } from '../escuelas/tecnico-mineduc.entity.js';
 import { UsuarioEscuela } from '../escuelas/usuario-escuela.entity.js';
 import { Alimento } from '../menus/alimento.entity.js';
 
@@ -18,7 +17,7 @@ import { Alimento } from '../menus/alimento.entity.js';
       AsignacionPresupuesto, Proveedor,
       PlanCompra, ItemPlanCompra,
       CompraRealizada, ItemCompra,
-      TecnicoMineduc, UsuarioEscuela, Alimento,
+      UsuarioEscuela, Alimento,
     ]),
   ],
   providers: [ComprasService],

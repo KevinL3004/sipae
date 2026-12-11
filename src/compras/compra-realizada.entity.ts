@@ -50,6 +50,36 @@ export class CompraRealizada {
     @Column({ name: 'factura_tamano_bytes', type: 'bigint', nullable: true })
     facturaTamanoBytes: number;
 
+    // El archivo vive en la base: el disco de Render se borra en cada despliegue.
+    @Column({ name: 'factura_contenido', type: 'bytea', nullable: true, select: false })
+    facturaContenido: Buffer | null;
+
+    @Column({ name: 'autorizacion_fel', type: 'varchar', length: 60, nullable: true })
+    autorizacionFel: string | null;
+
+    @Column({ name: 'recibido_en', type: 'timestamptz', nullable: true })
+    recibidoEn: Date | null;
+
+    @ManyToOne(() => Usuario, { nullable: true })
+    @JoinColumn({ name: 'recibido_por' })
+    recibidoPor: Usuario | null;
+
+    @Column({ name: 'recepcion_conforme', type: 'boolean', nullable: true })
+    recepcionConforme: boolean | null;
+
+    @Column({ name: 'recepcion_observaciones', type: 'text', nullable: true })
+    recepcionObservaciones: string | null;
+
+    @ManyToOne(() => Usuario, { nullable: true })
+    @JoinColumn({ name: 'revisado_por' })
+    revisadoPor: Usuario | null;
+
+    @Column({ name: 'revisado_en', type: 'timestamptz', nullable: true })
+    revisadoEn: Date | null;
+
+    @Column({ name: 'motivo_rechazo', type: 'text', nullable: true })
+    motivoRechazo: string | null;
+
     @Column({ type: 'enum', enum: EstadoCompra, default: EstadoCompra.REGISTRADA })
     estado: EstadoCompra;
 

@@ -131,6 +131,7 @@ Cómo está hecho (sprint 2):
 - El PDF se manda completo (lee páginas escaneadas) y la respuesta sale en JSON con un esquema fijo (`src/ia/extraccion-menu.ts`). Máximo 20 MB por PDF.
 - Si se acaba la cuota gratuita (error 429), el sistema lo dice y la técnico puede capturar a mano o intentar más tarde. La cuota exacta se ve en aistudio.google.com y cambia según Google.
 - Llenado de formularios (`src/ia/formularios-ia.ts`): escuela, periodo, montos y alimento, desde PDF o foto. Cada formulario tiene botón "Llenar a mano". Solo documentos públicos: el nivel gratuito de Gemini pide no enviar datos personales, así que Personas, Usuarios, Proveedores y Facturas se llenan a mano.
+- Compras (sprint 4): acceso por escuela con `asegurarAccesoEscuela` (`src/escuelas/acceso-escuela.ts`), también en inventario. La OPF registra y recibe; la técnico o la directora verifican, nunca quien registró. Verificar mete lo comprado al inventario (`src/compras/reglas-compra.ts`).
 - Facturas FEL (`src/compras/factura-fel.ts`): la compra se llena desde el XML de la factura electrónica de la SAT, leído en el servidor sin IA (`POST /compras/factura-fel/:escuelaId`). En FESP se descarta el CUI del vendedor.
 - En el nivel gratuito Google puede usar lo enviado para mejorar sus productos. Por eso solo se envían los PDF oficiales de menús, que son públicos y no tienen datos personales. Nunca enviar documentos con datos de estudiantes o personas.
 - Cada lectura queda en `ia_registros`: huella SHA-256 del PDF, versión de instrucciones, respuesta, tokens y la decisión de la técnico (aceptada, editada o rechazada).
@@ -149,7 +150,7 @@ El código CodeIgniter viejo de `sipae` queda en la etiqueta `legacy-ci4`. Este 
 
 - Correo: Brevo (API transaccional) desde el backend.
 - Recordatorios: cron externo (GitHub Actions) que llama a un endpoint protegido, porque el plan gratis de Render se duerme.
-- Archivos: el disco de Render se borra en cada despliegue. Los PDF de menús se guardan en la base (columna `documento_contenido`, máximo 20 MB). Facturas y actas pasan a la base o a almacenamiento de objetos en el sprint 4.
+- Archivos: el disco de Render se borra en cada despliegue. Los PDF de menús se guardan en la base (columna `documento_contenido`, máximo 20 MB). Las facturas de compra también se guardan en la base (`factura_contenido`, máximo 8 MB) desde el sprint 4. Las actas siguen pendientes.
 
 Módulos del backend:
 `auth`, `personas`, `usuarios`, `escuelas`, `periodos`, `documentos`, `ia`, `menus`, `asignaciones`, `planes`, `proveedores`, `precios`, `compras`, `inventario`, `aprobaciones`, `notificaciones`, `cuadres`, `bitacora`.
@@ -220,4 +221,3 @@ Variables de entorno del backend: ver `.env.example`. En Render deben existir to
 - **Renglón.** Si el PDF del menú dice a qué renglón aplica, la IA lo lee; si no, la técnico lo escoge al crear la asignación.
 - **Precios de referencia.** Decidido en el sprint 3: precio por alimento en el catálogo, citando a MAGA (mayoreo, zona 4 capital). No se revisó el INE.
 - **Días de cada menú.** El plan rota M1, M2… en orden y la OPF cambia el menú de cada día. Falta confirmar si el documento oficial asigna menús a días fijos.
-- **Permisos en /compras.** Los endpoints viejos de compras todavía no revisan que la OPF sea de esa escuela; se corrige en el sprint 4.

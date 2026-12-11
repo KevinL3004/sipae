@@ -1,7 +1,7 @@
 import {
     IsUUID, IsDateString, IsNumber,
-    IsOptional, IsString, IsArray,
-    ValidateNested, Min
+    IsOptional, IsString, IsArray, IsBoolean,
+    ValidateNested, Min, MaxLength, ArrayMinSize, IsNotEmpty
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -12,10 +12,10 @@ export class CreateItemCompraDto {
     @IsNumber() @Min(0.001)
     cantidadComprada: number;
 
-    @IsString()
+    @IsString() @IsNotEmpty() @MaxLength(20)
     unidad: string;
 
-    @IsNumber() @Min(0)
+    @IsNumber() @Min(0.01)
     precioUnitarioQ: number;
 }
 
@@ -30,14 +30,31 @@ export class CreateCompraDto {
     @IsDateString()
     fechaCompra: string;
 
-    @IsNumber() @Min(0)
-    totalGastadoQ: number;
+    // El total lo calcula el servidor; se acepta para no romper clientes viejos.
+    @IsNumber() @IsOptional()
+    totalGastadoQ?: number;
 
-    @IsString() @IsOptional() numeroFactura?: string;
-    @IsString() @IsOptional() observaciones?: string;
+    @IsString() @IsOptional() @MaxLength(60) numeroFactura?: string;
+    @IsString() @IsOptional() @MaxLength(60) autorizacionFel?: string;
+    @IsString() @IsOptional() @MaxLength(1000) observaciones?: string;
 
-    @IsArray()
+    @IsArray() @ArrayMinSize(1)
     @ValidateNested({ each: true })
     @Type(() => CreateItemCompraDto)
     items: CreateItemCompraDto[];
+}
+
+export class RecepcionCompraDto {
+    @IsBoolean({ message: 'Indica si el producto llegó bien' })
+    conforme: boolean;
+
+    @IsString() @IsOptional() @MaxLength(1000)
+    observaciones?: string;
+}
+
+export class RechazarCompraDto {
+    @IsString({ message: 'Escribe el motivo del rechazo' })
+    @IsNotEmpty({ message: 'Escribe el motivo del rechazo' })
+    @MaxLength(500, { message: 'El motivo puede tener hasta 500 letras' })
+    motivo: string;
 }

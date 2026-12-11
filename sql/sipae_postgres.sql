@@ -427,8 +427,17 @@ CREATE TABLE compras_realizadas (
     factura_nombre_original VARCHAR(255),
     factura_mime_type VARCHAR(100),
     factura_tamano_bytes BIGINT,
+    factura_contenido BYTEA,
+    autorizacion_fel VARCHAR(60),
     estado           estado_compra NOT NULL DEFAULT 'registrada',
     observaciones    TEXT,
+    recibido_en      TIMESTAMPTZ,
+    recibido_por     UUID          REFERENCES usuarios(id) ON DELETE RESTRICT,
+    recepcion_conforme BOOLEAN,
+    recepcion_observaciones TEXT,
+    revisado_por     UUID          REFERENCES usuarios(id) ON DELETE RESTRICT,
+    revisado_en      TIMESTAMPTZ,
+    motivo_rechazo   TEXT,
     registrado_en    TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_comp_plan      ON compras_realizadas(plan_id);

@@ -7,6 +7,8 @@ import { Inventario } from './inventario.entity.js';
 import { MovimientoInventario, TipoMovimiento } from './movimiento-inventario.entity.js';
 import { CreateMovimientoDto } from './dto/create-movimiento.dto.js';
 import { UpdateStockMinimoDto } from './dto/update-stock-minimo.dto.js';
+import { UsuarioEscuela } from '../escuelas/usuario-escuela.entity.js';
+import { asegurarAccesoEscuela, type UsuarioToken } from '../escuelas/acceso-escuela.js';
 
 @Injectable()
 export class InventarioService {
@@ -15,21 +17,30 @@ export class InventarioService {
         private readonly invRepo: Repository<Inventario>,
         @InjectRepository(MovimientoInventario)
         private readonly movRepo: Repository<MovimientoInventario>,
+        @InjectRepository(UsuarioEscuela)
+        private readonly usuarioEscuelaRepo: Repository<UsuarioEscuela>,
     ) { }
 
-    async getByEscuela(escuelaId: string) {
+    private acceso(escuelaId: string, usuario: UsuarioToken) {
+        return asegurarAccesoEscuela(this.usuarioEscuelaRepo, escuelaId, usuario);
+    }
+
+    async getByEscuela(escuelaId: string, usuario: UsuarioToken) {
+        await this.acceso(escuelaId, usuario);
         return this.invRepo.find({
             where: { escuela: { id: escuelaId } },
             order: { alimento: { nombre: 'ASC' } } as any,
         });
     }
 
-    async getAlertas(escuelaId: string) {
-        const items = await this.getByEscuela(escuelaId);
+    async getAlertas(escuelaId: string, usuario: UsuarioToken) {
+        const items = await this.getByEscuela(escuelaId, usuario);
         return items.filter((i) => Number(i.existenciaActual) <= Number(i.stockMinimo));
     }
 
-    async registrarMovimiento(dto: CreateMovimientoDto, usuarioId: string) {
+    async registrarMovimiento(dto: CreateMovimientoDto, usuario: UsuarioToken) {
+        await this.acceso(dto.escuelaId, usuario);
+        const usuarioId = usuario.sub;
         // Buscar o crear registro de inventario
         let inv = await this.invRepo.findOne({
             where: {
@@ -78,17 +89,24 @@ export class InventarioService {
         };
     }
 
-    async getMovimientos(escuelaId: string, alimentoId?: string) {
+    async getMovimientos(escuelaId: string, usuario: UsuarioToken, alimentoId?: string) {
+        await this.acceso(escuelaId, usuario);
         const where: any = { inventario: { escuela: { id: escuelaId } } };
         if (alimentoId) where.inventario.alimento = { id: alimentoId };
-        return this.movRepo.find({
+        const movimientos = await this.movRepo.find({
             where,
             order: { registradoEn: 'DESC' },
             take: 100,
         });
+        // Solo el nombre de quien lo registró; los datos de la persona no salen.
+        return movimientos.map(m => ({
+            ...m,
+            usuario: m.usuario ? { id: m.usuario.id, nombreCompleto: m.usuario.nombreCompleto || m.usuario.username } : null,
+        }));
     }
 
-    async actualizarStockMinimo(dto: UpdateStockMinimoDto) {
+    async actualizarStockMinimo(dto: UpdateStockMinimoDto, usuario: UsuarioToken) {
+        await this.acceso(dto.escuelaId, usuario);
         const inv = await this.invRepo.findOne({
             where: {
                 escuela: { id: dto.escuelaId },

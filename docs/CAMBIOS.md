@@ -5,6 +5,34 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
+## Sprint 4: compras por escuela, factura en la base, recepción y verificación (11 de diciembre de 2026)
+
+### Qué cambió
+- **Acceso por escuela.** Todos los endpoints de `/compras` y `/inventario` revisan que la persona esté asignada a la escuela (la técnico ve todas). Para los que reciben un id de compra o proveedor, la escuela se toma de esa compra o proveedor. Las pantallas de compras, proveedores, inventario y liquidaciones listan solo las escuelas de la persona (`GET /planes/escuelas`).
+- **Quién hace qué.**
+  - La OPF (directora, docente encargado, secretaria) registra compras, lee la factura FEL, adjunta la factura, registra la recepción y administra proveedores. La técnico ya no crea proveedores ni lee facturas: solo consulta.
+  - La técnico y la directora verifican o rechazan, pero **nadie revisa la compra que registró**.
+  - El supervisor solo consulta compras e inventario de las escuelas a las que está asignado.
+  - Si el rol no puede hacer algo, el mensaje ahora dice "Tu rol no puede hacer esta acción".
+- **Se quitaron** `POST /compras/planes`, `PATCH /compras/planes/:id/aprobar`, `GET /compras/planes/detalle/:id` y `POST /compras/asignaciones`. Permitían crear y aprobar planes saltándose el plan automático; los planes se confirman en `/planes` y las asignaciones se crean en Planificación. `GET /compras/planes/:escuelaId` devuelve solo planes confirmados.
+- **Registrar compra** (`POST /compras/realizadas`):
+  - Pide un plan confirmado, fecha que no sea futura, alimentos del catálogo sin repetir, precio mayor que cero y un proveedor de la misma escuela.
+  - El total lo calcula el servidor con los renglones (lo que mande el navegador se ignora).
+  - No deja que lo registrado (sin contar lo rechazado) pase del monto asignado.
+  - Guarda la autorización FEL en su propio campo (`autorizacion_fel`) en vez de en observaciones.
+- **Factura en la base.** `POST /compras/realizadas/:id/factura` guarda el archivo en `factura_contenido` (hasta 8 MB) y revisa los primeros bytes para aceptar solo PDF, JPEG, PNG o WebP. Las facturas viejas que estaban en el disco de Render ya no existen: la descarga dice "vuelve a adjuntarla".
+- **Recepción.** `PATCH /compras/realizadas/:id/recepcion` con `{ conforme, observaciones }`. Si no llegó bien, las observaciones son obligatorias.
+- **Verificar** (`PATCH …/verificar`) pide archivo de factura, número de factura, proveedor con NIT, recepción conforme y que el total cuadre. Al verificar, lo comprado **entra al inventario** de la escuela (convierte quintales, arrobas, kilos y onzas a libras). Si la unidad no se puede convertir (por ejemplo litros contra libras), avisa qué sumar a mano.
+- **Rechazar** (`PATCH …/rechazar`) pide `{ motivo }`, que la OPF ve en la lista. Se guarda quién revisó y cuándo.
+- **Resumen** (`GET /compras/resumen/:escuelaId`) usa la asignación abierta del periodo actual y separa lo verificado de lo que está por revisar.
+- Los movimientos de inventario ya no devuelven los datos de la persona que los registró, solo su nombre.
+- Frontend: resumen del monto arriba de la lista, botón **Registrar recepción**, Verificar dice qué falta, Rechazar pide el motivo y el detalle muestra recepción y revisión.
+
+### Qué hay que hacer
+Correr `sql/migrations/20261214_sprint4.sql` en Neon **antes** de pasar el backend a producción. Agrega columnas y no borra nada; se puede correr más de una vez.
+
+---
+
 ## Lectura de facturas FEL sin IA (11 de diciembre de 2026)
 
 ### Qué cambió

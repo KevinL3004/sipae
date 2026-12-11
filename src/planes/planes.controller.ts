@@ -20,8 +20,9 @@ export class PlanesController {
     return this.servicio.listar(escuelaId, req.user);
   }
 
+  // El supervisor también la usa para ver compras e inventario de sus escuelas.
   @Get('escuelas')
-  @Roles('tecnico_mineduc', ...OPF)
+  @Roles('tecnico_mineduc', 'supervisor', ...OPF)
   misEscuelas(@Req() req: any) {
     return this.servicio.misEscuelas(req.user);
   }

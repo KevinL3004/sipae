@@ -1,22 +1,23 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { unlink } from 'node:fs/promises';
+import { DataSource, In, Repository } from 'typeorm';
 import { AsignacionPresupuesto, EstadoAsignacion } from './asignacion-presupuesto.entity.js';
 import { Proveedor } from './proveedor.entity.js';
 import { PlanCompra, EstadoPlan } from './plan-compra.entity.js';
-import { ItemPlanCompra } from './item-plan-compra.entity.js';
 import { CompraRealizada, EstadoCompra } from './compra-realizada.entity.js';
 import { ItemCompra } from './item-compra.entity.js';
-import { CreateAsignacionDto } from './dto/create-asignacion.dto.js';
 import { CreateProveedorDto } from './dto/create-proveedor.dto.js';
-import { CreatePlanDto } from './dto/create-plan.dto.js';
-import { CreateCompraDto } from './dto/create-compra.dto.js';
-import { TecnicoMineduc } from '../escuelas/tecnico-mineduc.entity.js';
-import type { Express } from 'express';
+import { CreateCompraDto, RechazarCompraDto, RecepcionCompraDto } from './dto/create-compra.dto.js';
 import { UsuarioEscuela } from '../escuelas/usuario-escuela.entity.js';
+import { asegurarAccesoEscuela, type UsuarioToken } from '../escuelas/acceso-escuela.js';
 import { Alimento } from '../menus/alimento.entity.js';
+import { Inventario } from '../inventario/inventario.entity.js';
+import { MovimientoInventario, TipoMovimiento } from '../inventario/movimiento-inventario.entity.js';
 import { FacturaFelInvalida, emparejarAlimento, leerFacturaFel } from './factura-fel.js';
+import { cantidadEnInventario, tipoArchivoFactura } from './reglas-compra.js';
+
+const PLANES_PARA_COMPRAR = [EstadoPlan.APROBADO, EstadoPlan.EJECUTADO];
+const redondear2 = (n: number) => Math.round(n * 100) / 100;
 
 @Injectable()
 export class ComprasService {
@@ -27,29 +28,34 @@ export class ComprasService {
         private readonly provRepo: Repository<Proveedor>,
         @InjectRepository(PlanCompra)
         private readonly planRepo: Repository<PlanCompra>,
-        @InjectRepository(ItemPlanCompra)
-        private readonly itemPlanRepo: Repository<ItemPlanCompra>,
         @InjectRepository(CompraRealizada)
         private readonly compraRepo: Repository<CompraRealizada>,
-        @InjectRepository(ItemCompra)
-        private readonly itemCompraRepo: Repository<ItemCompra>,
-        @InjectRepository(TecnicoMineduc)
-        private readonly tecnicoRepo: Repository<TecnicoMineduc>,
         @InjectRepository(UsuarioEscuela)
         private readonly usuarioEscuelaRepo: Repository<UsuarioEscuela>,
         @InjectRepository(Alimento)
         private readonly alimentoRepo: Repository<Alimento>,
+        private readonly dataSource: DataSource,
     ) { }
+
+    private acceso(escuelaId: string | null | undefined, usuario: UsuarioToken) {
+        return asegurarAccesoEscuela(this.usuarioEscuelaRepo, escuelaId, usuario);
+    }
+
+    // Carga la compra y revisa que la persona tenga acceso a su escuela.
+    private async compraConAcceso(id: string, usuario: UsuarioToken): Promise<CompraRealizada> {
+        const compra = await this.compraRepo.findOne({
+            where: { id },
+            relations: { usuario: true, recibidoPor: true, revisadoPor: true },
+        });
+        if (!compra) throw new NotFoundException('Compra no encontrada');
+        await this.acceso(compra.plan?.escuela?.id, usuario);
+        return compra;
+    }
 
     // ── Factura FEL (XML de la SAT) ──────────────────────────
     // Propone los datos de la compra a partir del XML. No guarda nada.
-    async leerFacturaFel(escuelaId: string, xml: string, usuario: { sub: string; rol: string }) {
-        if (usuario.rol !== 'tecnico_mineduc') {
-            const asignado = await this.usuarioEscuelaRepo.exists({
-                where: { escuela: { id: escuelaId }, usuario: { id: usuario.sub }, activo: true },
-            });
-            if (!asignado) throw new ForbiddenException('No tienes acceso a esta escuela');
-        }
+    async leerFacturaFel(escuelaId: string, xml: string, usuario: UsuarioToken) {
+        await this.acceso(escuelaId, usuario);
         let factura;
         try {
             factura = leerFacturaFel(xml);
@@ -88,190 +94,207 @@ export class ComprasService {
     }
 
     // ── Asignaciones ─────────────────────────────────────────
-    async getAsignaciones(escuelaId: string) {
+    async getAsignaciones(escuelaId: string, usuario: UsuarioToken) {
+        await this.acceso(escuelaId, usuario);
         return this.asigRepo.find({
             where: { escuela: { id: escuelaId } },
             order: { asignadoEn: 'DESC' },
         });
     }
 
-    async getAsignacionActiva(escuelaId: string) {
-        return this.asigRepo.findOne({
-            where: { escuela: { id: escuelaId }, estado: EstadoAsignacion.ACTIVA },
+    // La asignación abierta del periodo de hoy; si ninguno incluye hoy, la más reciente abierta.
+    async getAsignacionActiva(escuelaId: string, usuario: UsuarioToken) {
+        await this.acceso(escuelaId, usuario);
+        const abiertas = await this.asigRepo.find({
+            where: { escuela: { id: escuelaId }, estado: In([EstadoAsignacion.PENDIENTE, EstadoAsignacion.ACTIVA]) },
+            order: { periodoInicio: 'DESC' },
         });
-    }
-
-    async crearAsignacion(dto: CreateAsignacionDto, usuarioId: string) {
-        const tecnico = await this.tecnicoRepo.findOne({
-            where: { usuario: { id: usuarioId } },
-        });
-
-        if (!tecnico) {
-            throw new NotFoundException('No existe un técnico asociado a este usuario');
-        }
-
-        const asig = this.asigRepo.create({
-            escuela: { id: dto.escuelaId } as any,
-            menu: { id: dto.menuId } as any,
-            tecnico: { id: tecnico.id } as any,
-            montoTotalQ: dto.montoTotalQ,
-            periodoInicio: dto.periodoInicio,
-            periodoFin: dto.periodoFin,
-            notas: dto.notas,
-            estado: EstadoAsignacion.ACTIVA,
-        });
-        return this.asigRepo.save(asig);
+        const hoy = new Date().toISOString().slice(0, 10);
+        return abiertas.find(a => String(a.periodoInicio) <= hoy && hoy <= String(a.periodoFin)) ?? abiertas[0] ?? null;
     }
 
     async cerrarAsignacion(id: string) {
+        const asignacion = await this.asigRepo.findOne({ where: { id } });
+        if (!asignacion) throw new NotFoundException('Asignación no encontrada');
         await this.asigRepo.update(id, { estado: EstadoAsignacion.CERRADA });
         return { ok: true, mensaje: 'Asignación cerrada correctamente' };
     }
 
     // ── Proveedores ───────────────────────────────────────────
-    async getProveedores(escuelaId: string) {
+    async getProveedores(escuelaId: string, usuario: UsuarioToken) {
+        await this.acceso(escuelaId, usuario);
         return this.provRepo.find({
             where: { escuela: { id: escuelaId }, activo: true },
             order: { nombre: 'ASC' },
         });
     }
 
-    async crearProveedor(dto: CreateProveedorDto) {
-        const prov = this.provRepo.create({
-            ...dto,
-            escuela: { id: dto.escuelaId } as any,
-        });
-        return this.provRepo.save(prov);
+    async crearProveedor(dto: CreateProveedorDto, usuario: UsuarioToken) {
+        await this.acceso(dto.escuelaId, usuario);
+        const { escuelaId, ...datos } = dto;
+        const nit = datos.nit?.replace(/[-\s]/g, '').toUpperCase() || undefined;
+        if (nit && !/^[0-9]{1,12}[0-9K]$/.test(nit)) throw new BadRequestException('El NIT no es válido');
+        return this.provRepo.save(this.provRepo.create({ ...datos, nit, escuela: { id: escuelaId } as any }));
     }
 
-    async toggleProveedor(id: string) {
-        const prov = await this.provRepo.findOne({ where: { id } });
+    async toggleProveedor(id: string, usuario: UsuarioToken) {
+        const prov = await this.provRepo.findOne({ where: { id }, relations: { escuela: true } });
         if (!prov) throw new NotFoundException('Proveedor no encontrado');
+        await this.acceso(prov.escuela?.id, usuario);
         await this.provRepo.update(id, { activo: !prov.activo });
         return { ok: true, activo: !prov.activo };
     }
 
-    // ── Planes de compra ──────────────────────────────────────
-    async getPlanes(escuelaId: string) {
+    // ── Planes listos para comprar (los confirma la OPF en /planes) ──
+    async getPlanes(escuelaId: string, usuario: UsuarioToken) {
+        await this.acceso(escuelaId, usuario);
         return this.planRepo.find({
-            where: { escuela: { id: escuelaId } },
-            order: { generadoEn: 'DESC' },
+            where: { escuela: { id: escuelaId }, estado: In(PLANES_PARA_COMPRAR) },
+            order: { semanaInicio: 'DESC' },
         });
-    }
-
-    async getPlanById(id: string) {
-        const plan = await this.planRepo.findOne({ where: { id } });
-        if (!plan) throw new NotFoundException('Plan de compra no encontrado');
-        return plan;
-    }
-
-    async crearPlan(dto: CreatePlanDto, usuarioId: string) {
-        const plan = this.planRepo.create({
-            escuela: { id: dto.escuelaId } as any,
-            asignacion: { id: dto.asignacionId } as any,
-            usuario: { id: usuarioId } as any,
-            semanaInicio: dto.semanaInicio,
-            semanaFin: dto.semanaFin,
-            numEstudiantes: dto.numEstudiantes,
-        });
-
-        if (dto.items?.length) {
-            const items: ItemPlanCompra[] = dto.items.map((i): ItemPlanCompra => {
-                const item = this.itemPlanRepo.create({
-                    alimento: { id: i.alimentoId } as any,
-                    cantidadAComprar: i.cantidadAComprar,
-                    unidad: i.unidad,
-                    precioUnitarioQ: i.precioUnitarioQ && i.precioUnitarioQ > 0 ? i.precioUnitarioQ : undefined,
-                    frecuenciaCompra: i.frecuenciaCompra ?? 'por_definir',
-                    fechaCompraSugerida: i.fechaCompraSugerida,
-                    observacionSugerencia: i.observacionSugerencia,
-                } as any);
-                return item as unknown as ItemPlanCompra;
-            });
-
-            plan.items = items;
-
-            const total = dto.items.reduce((sum, item) => {
-                const subtotal = item.precioUnitarioQ === undefined
-                    ? 0
-                    : Math.round(item.cantidadAComprar * item.precioUnitarioQ * 100) / 100;
-                return sum + subtotal;
-            }, 0);
-            plan.costoEstimadoQ = total;
-            plan.estado = EstadoPlan.OPTIMIZADO;
-            plan.notasOptimizacion = `Plan generado con ${plan.items.length} productos. Costo total estimado: Q ${total.toFixed(2)}`;
-        }
-
-        return this.planRepo.save(plan);
-    }
-
-    async aprobarPlan(id: string) {
-        await this.getPlanById(id);
-        await this.planRepo.update(id, { estado: EstadoPlan.APROBADO });
-        return { ok: true, mensaje: 'Plan aprobado correctamente' };
     }
 
     // ── Compras realizadas ────────────────────────────────────
-    async getCompras(escuelaId: string) {
-        return this.compraRepo.find({
+    async getCompras(escuelaId: string, usuario: UsuarioToken) {
+        await this.acceso(escuelaId, usuario);
+        const compras = await this.compraRepo.find({
             where: { plan: { escuela: { id: escuelaId } } },
+            relations: { usuario: true, recibidoPor: true, revisadoPor: true },
             order: { registradoEn: 'DESC' },
         });
+        return compras.map(c => this.vista(c));
     }
 
-    async registrarCompra(dto: CreateCompraDto, usuarioId: string) {
+    // Lo que el frontend necesita; nunca el contenido de la factura ni datos de la cuenta.
+    private vista(c: CompraRealizada) {
+        const { facturaContenido: _contenido, imagenFactura: _ruta, usuario, recibidoPor, revisadoPor, ...resto } = c;
+        const nombre = (u?: { nombreCompleto?: string; username?: string } | null) => u ? (u.nombreCompleto || u.username) : null;
+        return {
+            ...resto,
+            facturaAdjunta: Boolean(c.facturaTamanoBytes),
+            registradoPorId: usuario?.id ?? null,
+            registradoPor: nombre(usuario as any),
+            recibidoPor: nombre(recibidoPor as any),
+            revisadoPor: nombre(revisadoPor as any),
+        };
+    }
+
+    async registrarCompra(dto: CreateCompraDto, usuario: UsuarioToken) {
+        const plan = await this.planRepo.findOne({ where: { id: dto.planId } });
+        if (!plan) throw new NotFoundException('Plan de compra no encontrado');
+        await this.acceso(plan.escuela?.id, usuario);
+        if (!PLANES_PARA_COMPRAR.includes(plan.estado)) {
+            throw new BadRequestException('Confirma el plan de compra antes de registrar compras');
+        }
+        if (dto.fechaCompra > new Date().toISOString().slice(0, 10)) {
+            throw new BadRequestException('La fecha de compra no puede ser futura');
+        }
+        if (dto.proveedorId) {
+            const proveedor = await this.provRepo.findOne({ where: { id: dto.proveedorId }, relations: { escuela: true } });
+            if (!proveedor || proveedor.escuela?.id !== plan.escuela.id) {
+                throw new BadRequestException('El proveedor no es de esta escuela');
+            }
+        }
+        const ids = dto.items.map(i => i.alimentoId);
+        if (new Set(ids).size !== ids.length) {
+            throw new BadRequestException('Un alimento aparece dos veces; únelo en un solo renglón');
+        }
+        const existentes = await this.alimentoRepo.count({ where: ids.map(id => ({ id })) });
+        if (existentes !== new Set(ids).size) throw new BadRequestException('Hay alimentos que no están en el catálogo');
+
+        // El total se calcula aquí, con lo que dicen los renglones.
+        const total = redondear2(dto.items.reduce((s, i) => s + redondear2(i.cantidadComprada * i.precioUnitarioQ), 0));
+        if (!(total > 0)) throw new BadRequestException('La compra no tiene montos');
+        const comprometido = await this.comprometido(plan.asignacion.id);
+        const monto = Number(plan.asignacion.montoTotalQ);
+        if (comprometido + total > monto + 0.005) {
+            throw new BadRequestException(
+                `Con esta compra se gastarían Q${(comprometido + total).toFixed(2)} y el monto asignado es Q${monto.toFixed(2)}`);
+        }
+
         const compra = this.compraRepo.create({
-            plan: { id: dto.planId } as any,
+            plan: { id: plan.id } as any,
             proveedor: dto.proveedorId ? { id: dto.proveedorId } as any : null,
-            usuario: { id: usuarioId } as any,
+            usuario: { id: usuario.sub } as any,
             fechaCompra: dto.fechaCompra,
-            totalGastadoQ: dto.totalGastadoQ,
-            numeroFactura: dto.numeroFactura,
-            observaciones: dto.observaciones,
-            items: dto.items.map((i) =>
-                this.itemCompraRepo.create({
-                    alimento: { id: i.alimentoId } as any,
-                    cantidadComprada: i.cantidadComprada,
-                    unidad: i.unidad,
-                    precioUnitarioQ: i.precioUnitarioQ,
-                }),
-            ),
+            totalGastadoQ: total,
+            numeroFactura: dto.numeroFactura?.trim() || undefined,
+            autorizacionFel: dto.autorizacionFel?.trim() || null,
+            observaciones: dto.observaciones?.trim() || undefined,
+            items: dto.items.map(i => ({
+                alimento: { id: i.alimentoId } as any,
+                cantidadComprada: i.cantidadComprada,
+                unidad: i.unidad.trim(),
+                precioUnitarioQ: i.precioUnitarioQ,
+            }) as ItemCompra),
         });
-        return this.compraRepo.save(compra);
-    }
-
-    async cargarFactura(id: string, file: Express.Multer.File) {
-        if (!file?.path) throw new BadRequestException('Debes adjuntar una factura PDF o imagen');
-        const compra = await this.compraRepo.findOne({ where: { id } });
-        if (!compra) throw new NotFoundException('Compra no encontrada');
-        if (compra.estado !== EstadoCompra.REGISTRADA) {
-            throw new BadRequestException('Sólo se pueden adjuntar facturas a compras pendientes de revisión');
-        }
-        const facturaAnterior = compra.imagenFactura;
-        compra.imagenFactura = file.path;
-        compra.facturaNombreOriginal = file.originalname;
-        compra.facturaMimeType = file.mimetype;
-        compra.facturaTamanoBytes = file.size;
         const guardada = await this.compraRepo.save(compra);
-        if (facturaAnterior && facturaAnterior !== file.path) {
-            await unlink(facturaAnterior).catch(() => undefined);
-        }
-        return guardada;
+        return this.vista(await this.compraConAcceso(guardada.id, usuario));
     }
 
-    async getFactura(id: string): Promise<CompraRealizada> {
-        const compra = await this.compraRepo.findOne({ where: { id } });
-        if (!compra) throw new NotFoundException('Compra no encontrada');
-        if (!compra.imagenFactura) throw new NotFoundException('La compra no tiene factura adjunta');
+    // Suma de las compras de la asignación que no fueron rechazadas.
+    private async comprometido(asignacionId: string): Promise<number> {
+        const fila = await this.compraRepo.createQueryBuilder('c')
+            .innerJoin('c.plan', 'p')
+            .select('COALESCE(SUM(c.total_gastado_q), 0)', 'total')
+            .where('p.asignacion_id = :asignacionId', { asignacionId })
+            .andWhere('c.estado <> :rechazada', { rechazada: EstadoCompra.RECHAZADA })
+            .getRawOne<{ total: string }>();
+        return Number(fila?.total ?? 0);
+    }
+
+    async cargarFactura(id: string, file: Express.Multer.File, usuario: UsuarioToken) {
+        if (!file?.buffer?.length) throw new BadRequestException('Debes adjuntar una factura PDF o imagen');
+        const tipo = tipoArchivoFactura(file.buffer);
+        if (!tipo) throw new BadRequestException('La factura debe ser PDF, JPEG, PNG o WebP');
+        const compra = await this.compraConAcceso(id, usuario);
+        if (compra.estado !== EstadoCompra.REGISTRADA) {
+            throw new BadRequestException('Solo se pueden adjuntar facturas a compras pendientes de revisión');
+        }
+        await this.compraRepo.update(id, {
+            facturaContenido: file.buffer,
+            facturaNombreOriginal: file.originalname.slice(0, 255),
+            facturaMimeType: tipo,
+            facturaTamanoBytes: file.size,
+            imagenFactura: null as any,
+        });
+        return { compraId: id, nombre: file.originalname };
+    }
+
+    async getFactura(id: string, usuario: UsuarioToken) {
+        await this.compraConAcceso(id, usuario);
+        const compra = await this.compraRepo.createQueryBuilder('c')
+            .select(['c.id', 'c.facturaNombreOriginal', 'c.facturaMimeType'])
+            .addSelect('c.facturaContenido')
+            .where('c.id = :id', { id })
+            .getOne();
+        if (!compra?.facturaContenido?.length) {
+            throw new NotFoundException('La compra no tiene factura guardada; vuelve a adjuntarla');
+        }
         return compra;
     }
 
-    async getConciliacion(id: string) {
-        const compra = await this.compraRepo.findOne({
-            where: { id },
-            relations: { plan: { items: { alimento: true } }, items: { alimento: true } },
+    // La OPF anota cómo llegó el producto. No cambia el estado de la compra.
+    async registrarRecepcion(id: string, dto: RecepcionCompraDto, usuario: UsuarioToken) {
+        const compra = await this.compraConAcceso(id, usuario);
+        if (compra.estado !== EstadoCompra.REGISTRADA) {
+            throw new BadRequestException('La compra ya fue revisada');
+        }
+        const observaciones = dto.observaciones?.trim() || null;
+        if (!dto.conforme && !observaciones) {
+            throw new BadRequestException('Escribe qué llegó mal o qué faltó');
+        }
+        await this.compraRepo.update(id, {
+            recibidoEn: new Date(),
+            recibidoPor: { id: usuario.sub } as any,
+            recepcionConforme: dto.conforme,
+            recepcionObservaciones: observaciones,
         });
-        if (!compra) throw new NotFoundException('Compra no encontrada');
+        return this.vista(await this.compraConAcceso(id, usuario));
+    }
+
+    async getConciliacion(id: string, usuario: UsuarioToken) {
+        const compra = await this.compraConAcceso(id, usuario);
 
         // Un alimento puede venir en varias compras del plan (los perecederos, cada semana): se suman.
         const planned = new Map<string, { nombre: string; cantidad: number; subtotal: number | null }>();
@@ -317,7 +340,7 @@ export class ComprasService {
             data: {
                 compraId: compra.id,
                 estadoCompra: compra.estado,
-                facturaAdjunta: Boolean(compra.imagenFactura),
+                facturaAdjunta: Boolean(compra.facturaTamanoBytes),
                 totalDeclarado: Number(compra.totalGastadoQ),
                 totalCalculadoPartidas: comprasTotal,
                 diferenciaTotalDeclarado: Math.round((Number(compra.totalGastadoQ) - comprasTotal) * 100) / 100,
@@ -329,52 +352,103 @@ export class ComprasService {
         };
     }
 
-    async verificarCompra(id: string) {
-        const compra = await this.compraRepo.findOne({ where: { id } });
-        if (!compra) throw new NotFoundException('Compra no encontrada');
-        if (!compra.imagenFactura) {
-            throw new BadRequestException('Adjunta la factura antes de verificar la compra');
+    // Verificar cierra la compra y sube el inventario. Nadie verifica su propia compra.
+    async verificarCompra(id: string, usuario: UsuarioToken) {
+        const compra = await this.compraConAcceso(id, usuario);
+        if (compra.estado !== EstadoCompra.REGISTRADA) throw new BadRequestException('La compra ya fue revisada');
+        if (compra.usuario?.id === usuario.sub) {
+            throw new ForbiddenException('Otra persona debe verificar la compra que tú registraste');
         }
-        const totalPartidas = Math.round((compra.items ?? []).reduce(
-            (total, item) => total + Number(item.cantidadComprada) * Number(item.precioUnitarioQ),
-            0,
-        ) * 100) / 100;
+        const faltan: string[] = [];
+        if (!compra.facturaTamanoBytes) faltan.push('el archivo de la factura');
+        if (!compra.numeroFactura?.trim()) faltan.push('el número de factura');
+        if (!compra.proveedor) faltan.push('el proveedor');
+        else if (!compra.proveedor.nit) faltan.push('el NIT del proveedor');
+        if (!compra.recibidoEn) faltan.push('la recepción');
+        else if (!compra.recepcionConforme) faltan.push('una recepción conforme');
+        if (faltan.length) throw new BadRequestException(`Para verificar falta ${faltan.join(', ')}`);
+
+        const totalPartidas = redondear2((compra.items ?? []).reduce(
+            (total, item) => total + redondear2(Number(item.cantidadComprada) * Number(item.precioUnitarioQ)), 0));
         if (Math.abs(totalPartidas - Number(compra.totalGastadoQ)) > 0.01) {
             throw new BadRequestException('El total de las partidas no coincide con el total declarado; revisa la conciliación');
         }
-        await this.compraRepo.update(id, { estado: EstadoCompra.VERIFICADA });
-        return { ok: true, mensaje: 'Compra verificada correctamente' };
+
+        const escuelaId = compra.plan.escuela.id;
+        const sinInventario: string[] = [];
+        await this.dataSource.transaction(async manager => {
+            const cambio = await manager.update(CompraRealizada, { id, estado: EstadoCompra.REGISTRADA }, {
+                estado: EstadoCompra.VERIFICADA,
+                revisadoPor: { id: usuario.sub } as any,
+                revisadoEn: new Date(),
+            });
+            if (!cambio.affected) throw new BadRequestException('La compra ya fue revisada');
+            for (const item of compra.items ?? []) {
+                const cantidad = cantidadEnInventario(Number(item.cantidadComprada), item.unidad, item.alimento.unidadInventario);
+                if (cantidad == null) {
+                    sinInventario.push(`${item.alimento.nombre} (${item.unidad} → ${item.alimento.unidadInventario})`);
+                    continue;
+                }
+                let inv = await manager.findOne(Inventario, { where: { escuela: { id: escuelaId }, alimento: { id: item.alimento.id } } });
+                inv ??= await manager.save(manager.create(Inventario, {
+                    escuela: { id: escuelaId } as any, alimento: { id: item.alimento.id } as any, existenciaActual: 0, stockMinimo: 0,
+                }));
+                // El trigger de la base suma la existencia.
+                await manager.save(manager.create(MovimientoInventario, {
+                    inventario: { id: inv.id } as any,
+                    usuario: { id: usuario.sub } as any,
+                    tipo: TipoMovimiento.INGRESO,
+                    cantidad,
+                    motivo: `Compra ${compra.numeroFactura}`.slice(0, 200),
+                }));
+            }
+        });
+        return {
+            ok: true,
+            mensaje: sinInventario.length
+                ? `Compra verificada. Suma a mano al inventario: ${sinInventario.join(', ')}`
+                : 'Compra verificada y sumada al inventario',
+            data: { sinInventario },
+        };
     }
 
-    async rechazarCompra(id: string) {
-        const compra = await this.compraRepo.findOne({ where: { id } });
-        if (!compra) throw new NotFoundException('Compra no encontrada');
-        await this.compraRepo.update(id, { estado: EstadoCompra.RECHAZADA });
+    async rechazarCompra(id: string, dto: RechazarCompraDto, usuario: UsuarioToken) {
+        const compra = await this.compraConAcceso(id, usuario);
+        if (compra.estado !== EstadoCompra.REGISTRADA) throw new BadRequestException('La compra ya fue revisada');
+        if (compra.usuario?.id === usuario.sub) {
+            throw new ForbiddenException('Otra persona debe rechazar la compra que tú registraste');
+        }
+        await this.compraRepo.update(id, {
+            estado: EstadoCompra.RECHAZADA,
+            revisadoPor: { id: usuario.sub } as any,
+            revisadoEn: new Date(),
+            motivoRechazo: dto.motivo.trim(),
+        });
         return { ok: true, mensaje: 'Compra rechazada' };
     }
 
     // ── Resumen presupuestario ────────────────────────────────
-    async getResumenPresupuestario(escuelaId: string) {
-        const asig = await this.getAsignacionActiva(escuelaId);
-        if (!asig) return { ok: false, mensaje: 'No hay asignación activa' };
-
-        const compras = await this.compraRepo.find({
-            where: {
-                plan: { asignacion: { id: asig.id } },
-                estado: EstadoCompra.VERIFICADA,
-            },
-        });
-
-        const gastado = compras.reduce((s, c) => s + Number(c.totalGastadoQ), 0);
-        const saldo = Number(asig.montoTotalQ) - gastado;
-
+    async getResumenPresupuestario(escuelaId: string, usuario: UsuarioToken) {
+        const asig = await this.getAsignacionActiva(escuelaId, usuario);
+        if (!asig) return { ok: false, mensaje: 'No hay asignación activa', data: null };
+        const filas = await this.compraRepo.createQueryBuilder('c')
+            .innerJoin('c.plan', 'p')
+            .select('c.estado', 'estado').addSelect('COALESCE(SUM(c.total_gastado_q), 0)', 'total')
+            .where('p.asignacion_id = :id', { id: asig.id })
+            .groupBy('c.estado')
+            .getRawMany<{ estado: string; total: string }>();
+        const suma = (estado: string) => Number(filas.find(f => f.estado === estado)?.total ?? 0);
+        const asignado = Number(asig.montoTotalQ);
+        const gastado = suma(EstadoCompra.VERIFICADA);
+        const pendiente = suma(EstadoCompra.REGISTRADA);
         return {
             ok: true,
             data: {
-                asignado: Number(asig.montoTotalQ),
-                gastado: Math.round(gastado * 100) / 100,
-                saldo: Math.round(saldo * 100) / 100,
-                porcentaje_ejecutado: Math.round((gastado / Number(asig.montoTotalQ)) * 100 * 10) / 10,
+                asignado,
+                gastado: redondear2(gastado),
+                pendiente: redondear2(pendiente),
+                saldo: redondear2(asignado - gastado - pendiente),
+                porcentaje_ejecutado: asignado ? Math.round((gastado / asignado) * 1000) / 10 : 0,
                 periodo_inicio: asig.periodoInicio,
                 periodo_fin: asig.periodoFin,
             },
