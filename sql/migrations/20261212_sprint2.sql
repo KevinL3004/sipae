@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS periodos (
 );
 CREATE INDEX IF NOT EXISTS idx_periodos_anio ON periodos(anio);
 
--- Monto diario por estudiante según el nivel. Se cambia desde la pantalla de Periodos.
+-- Monto diario por estudiante según el nivel. Se cambia en Planificación > Montos por nivel.
 -- Valores iniciales tomados de los documentos de menús de Digefoce (Decreto 12-2021):
 -- preprimaria y primaria Q6.00; inicial, básico y diversificado Q4.00.
 CREATE TABLE IF NOT EXISTS montos_nivel (
