@@ -5,6 +5,26 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
+## Sesión, colores y llenado de formularios con IA (12 de diciembre de 2026)
+
+### Qué cambió
+- **Sesión**: un solo token que dura 15 minutos (fijo en el código, ya no lee `JWT_EXPIRES_IN`). Se quitó el refresh token y los endpoints `/auth/refresh` y `/auth/logout`.
+  - Mientras la persona usa el sistema, el frontend pide `POST /auth/renovar` cuando el token tiene más de 5 minutos. Si pasan 15 minutos sin uso, cierra la sesión y lleva al login con el aviso "pasaron 15 minutos sin uso". Todas las pestañas comparten la última actividad.
+  - El token lleva una huella de la contraseña: si la contraseña cambia, ya no se puede renovar.
+  - Antes la sesión se cerraba a los 2 minutos, probablemente por `JWT_EXPIRES_IN` en Render.
+- **Llenar con IA**: `GET /ia/formularios` dice qué formularios puede llenar cada rol; `POST /ia/formularios/:clave` recibe un PDF o una foto (JPG, PNG, WEBP; hasta 20 MB) y devuelve `{ campos, faltan }`. No guarda el documento ni el formulario; cada lectura queda en `ia_registros` (tipo `formulario_<clave>`).
+  - Formularios: escuela (incluye matrícula por nivel), periodo, montos por nivel y alimento. Todos de la técnico.
+  - Cada valor se revisa (tipo, rango, fecha real, opciones válidas); lo que falta o viene mal se pide a la persona.
+  - Personas, Usuarios, Proveedores y Facturas no se envían a la IA: los términos del nivel gratuito de Gemini dicen "Do not submit sensitive, confidential, or personal information to the Unpaid Services".
+- Frontend: caja "Sube un documento y lleno lo que encuentre" con los botones **Subir documento** y **Llenar a mano** al inicio de esos formularios. Modo claro, oscuro y sistema (botón en la barra superior) y colores con variables para que todo texto se lea.
+
+### Qué hay que hacer
+1. En Render (backend), borrar `JWT_EXPIRES_IN`, `JWT_REFRESH_SECRET` y `JWT_REFRESH_EXPIRES_IN`; ya no se usan. `JWT_SECRET` sigue igual.
+2. Opcional, en Neon, la columna que ya no se usa: `ALTER TABLE usuarios DROP COLUMN IF EXISTS refresh_token_hash;`
+3. `GEMINI_API_KEY` en Render activa el llenado con IA; sin ella las cajas no aparecen y todo se llena a mano.
+
+---
+
 ## Sprint 3 — Plan automático de la OPF (rama `rediseno`)
 
 ### Qué cambió

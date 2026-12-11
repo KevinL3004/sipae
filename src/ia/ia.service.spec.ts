@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { IaService } from './ia.service.js';
+import { FORMULARIOS_IA } from './formularios-ia.js';
 
 const config = (valores: Record<string, string | undefined>) => ({ get: (clave: string) => valores[clave] }) as any;
 const pdf = Buffer.from('%PDF-1.7 prueba');
@@ -76,5 +77,18 @@ describe('IaService', () => {
     const { servicio, fetchFalso } = conRespuesta({});
     await expect(servicio.extraerMenu(Buffer.alloc(21 * 1024 * 1024))).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(fetchFalso).not.toHaveBeenCalled();
+  });
+
+  it('llena un formulario desde una foto y devuelve lo que falta', async () => {
+    const { servicio, fetchFalso } = conRespuesta(candidato('STOP', JSON.stringify({
+      nombre: 'Frijol negro', grupo: 'leguminosas', kcalPor100g: 341, proteinaG: 21.6,
+      carbohidratosG: 62.4, grasasG: 1.4, diasVidaUtil: null,
+    })));
+    const salida = await servicio.llenarFormulario(FORMULARIOS_IA.alimento, Buffer.from('foto'), 'image/jpeg');
+    const cuerpo = JSON.parse(fetchFalso.mock.calls[0][1].body);
+    expect(cuerpo.contents[0].parts[0].inlineData.mimeType).toBe('image/jpeg');
+    expect(cuerpo.generationConfig.responseJsonSchema.required).toContain('kcalPor100g');
+    expect(salida.resultado.campos.kcalPor100g).toBe(341);
+    expect(salida.resultado.faltan).toEqual(['Días de vida útil']);
   });
 });

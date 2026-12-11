@@ -3,6 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import {
   ESQUEMA_EXTRACCION, ExtraccionMenu, INSTRUCCIONES_SISTEMA, PEDIDO_USUARIO, validarExtraccion,
 } from './extraccion-menu.js';
+import {
+  FormularioIa, INSTRUCCIONES_FORMULARIO, LlenadoFormulario, esquemaFormulario, pedidoFormulario, validarLlenado,
+} from './formularios-ia.js';
 
 export interface ResultadoIa<T> {
   resultado: T;
@@ -46,10 +49,40 @@ export class IaService {
   }
 
   async extraerMenu(pdf: Buffer): Promise<ResultadoIa<ExtraccionMenu>> {
+    const salida = await this.generar({
+      archivo: pdf,
+      tipoArchivo: 'application/pdf',
+      instrucciones: INSTRUCCIONES_SISTEMA,
+      pedido: PEDIDO_USUARIO,
+      esquema: ESQUEMA_EXTRACCION,
+      maxTokens: 32768,
+      siNoSePuede: 'La IA no pudo leer este documento; captura los renglones a mano',
+    });
+    return { ...salida, resultado: validarExtraccion(salida.resultado) };
+  }
+
+  // Lee un PDF o una foto y propone valores para un formulario. Lo que no encuentra queda en "faltan".
+  async llenarFormulario(formulario: FormularioIa, archivo: Buffer, tipoArchivo: string): Promise<ResultadoIa<LlenadoFormulario>> {
+    const salida = await this.generar({
+      archivo,
+      tipoArchivo,
+      instrucciones: INSTRUCCIONES_FORMULARIO,
+      pedido: pedidoFormulario(formulario),
+      esquema: esquemaFormulario(formulario),
+      maxTokens: 4096,
+      siNoSePuede: 'La IA no pudo leer este documento; llena el formulario a mano',
+    });
+    return { ...salida, resultado: validarLlenado(formulario, salida.resultado) };
+  }
+
+  private async generar(p: {
+    archivo: Buffer; tipoArchivo: string; instrucciones: string; pedido: string;
+    esquema: unknown; maxTokens: number; siNoSePuede: string;
+  }): Promise<ResultadoIa<unknown>> {
     if (!this.clave) {
       throw new ServiceUnavailableException('La lectura con IA no está configurada en el servidor');
     }
-    if (pdf.length > MAX_BYTES_PDF_IA) {
+    if (p.archivo.length > MAX_BYTES_PDF_IA) {
       throw new UnprocessableEntityException('El documento pesa más de 20 MB; divídelo para leerlo con IA');
     }
 
@@ -60,18 +93,18 @@ export class IaService {
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.clave },
         signal: AbortSignal.timeout(ESPERA_MAXIMA_MS),
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: INSTRUCCIONES_SISTEMA }] },
+          systemInstruction: { parts: [{ text: p.instrucciones }] },
           contents: [{
             role: 'user',
             parts: [
-              { inlineData: { mimeType: 'application/pdf', data: pdf.toString('base64') } },
-              { text: PEDIDO_USUARIO },
+              { inlineData: { mimeType: p.tipoArchivo, data: p.archivo.toString('base64') } },
+              { text: p.pedido },
             ],
           }],
           generationConfig: {
             responseMimeType: 'application/json',
-            responseJsonSchema: ESQUEMA_EXTRACCION,
-            maxOutputTokens: 32768,
+            responseJsonSchema: p.esquema,
+            maxOutputTokens: p.maxTokens,
           },
         }),
       });
@@ -96,13 +129,13 @@ export class IaService {
     const datos = (await respuesta.json()) as RespuestaGemini;
     const candidato = datos.candidates?.[0];
     if (datos.promptFeedback?.blockReason || !candidato) {
-      throw new UnprocessableEntityException('La IA no pudo leer este documento; captura los renglones a mano');
+      throw new UnprocessableEntityException(p.siNoSePuede);
     }
     if (candidato.finishReason === 'MAX_TOKENS') {
       throw new UnprocessableEntityException('El documento es demasiado largo para leerlo de una vez; divídelo en partes');
     }
     if (candidato.finishReason && candidato.finishReason !== 'STOP') {
-      throw new UnprocessableEntityException('La IA no pudo leer este documento; captura los renglones a mano');
+      throw new UnprocessableEntityException(p.siNoSePuede);
     }
 
     const texto = (candidato.content?.parts ?? [])
@@ -117,7 +150,7 @@ export class IaService {
       throw new UnprocessableEntityException('La respuesta de la IA no se pudo leer; intenta de nuevo');
     }
     return {
-      resultado: validarExtraccion(dato),
+      resultado: dato,
       modelo: datos.modelVersion || this.modelo,
       tokensEntrada: datos.usageMetadata?.promptTokenCount ?? 0,
       tokensSalida: datos.usageMetadata?.candidatesTokenCount ?? 0,
