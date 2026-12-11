@@ -1,11 +1,8 @@
 import { IsString, IsEmail, IsEnum, IsOptional, IsBoolean, MinLength } from 'class-validator';
 import { RolUsuario } from '../usuario.entity.js';
 
+// Nombre, apellidos y teléfono se cambian en la persona (/personas/:id).
 export class UpdateUserDto {
-  @IsString()
-  @IsOptional()
-  nombreCompleto?: string;
-
   @IsEmail()
   @IsOptional()
   correo?: string;

@@ -25,22 +25,37 @@ CREATE TYPE grupo_alimentario AS ENUM ('leguminosas','cereales','lacteos','carne
 -- ============================================================
 -- TABLA: usuarios
 -- ============================================================
+CREATE TABLE personas (
+    id              UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
+    nombres         VARCHAR(100) NOT NULL,
+    apellidos       VARCHAR(100) NOT NULL DEFAULT '',
+    telefono        VARCHAR(20),
+    correo          VARCHAR(150),
+    activo          BOOLEAN      NOT NULL DEFAULT TRUE,
+    creado_en       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    actualizado_en  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_personas_nombre ON personas(apellidos, nombres);
+
 CREATE TABLE usuarios (
     id                  UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
+    persona_id          UUID        NOT NULL REFERENCES personas(id) ON DELETE RESTRICT,
     username            VARCHAR(60) NOT NULL UNIQUE,
     password_hash       TEXT        NOT NULL,
-    nombre_completo     VARCHAR(150) NOT NULL,
     correo              VARCHAR(150) UNIQUE,
     rol                 rol_usuario NOT NULL,
     activo              BOOLEAN     NOT NULL DEFAULT TRUE,
     ultimo_acceso       TIMESTAMPTZ,
     refresh_token_hash  TEXT,
+    reset_token_hash    TEXT,
+    reset_token_expira  TIMESTAMPTZ,
     creado_en           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     actualizado_en      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_username_len CHECK (char_length(username) >= 4)
 );
 CREATE INDEX idx_usuarios_username ON usuarios(username);
 CREATE INDEX idx_usuarios_rol      ON usuarios(rol);
+CREATE INDEX idx_usuarios_persona  ON usuarios(persona_id);
 
 -- ============================================================
 -- TABLA: tecnicos_mineduc
@@ -519,21 +534,24 @@ SELECT
     l.total_gastado_q,
     l.saldo_q,
     l.estado,
-    u.nombre_completo   AS generado_por,
+    TRIM(p.nombres || ' ' || p.apellidos) AS generado_por,
     l.enviado_en
 FROM liquidaciones l
 JOIN escuelas e ON l.escuela_id   = e.id
-JOIN usuarios u ON l.generado_por = u.id;
+JOIN usuarios u ON l.generado_por = u.id
+JOIN personas p ON u.persona_id   = p.id;
 
 -- ============================================================
 -- DATOS SEMILLA
 -- ============================================================
 
 -- Usuario admin: el hash es un marcador y no permite entrar. Ponle contraseña con el flujo de recuperación o un UPDATE con un hash bcrypt propio.
-INSERT INTO usuarios (id, username, password_hash, nombre_completo, correo, rol) VALUES
-('a0000000-0000-0000-0000-000000000001','admin_sipae',
+INSERT INTO personas (id, nombres, apellidos, correo) VALUES
+('b0000000-0000-0000-0000-000000000001','Administrador','SIPAE','admin@sipae.edu.gt');
+INSERT INTO usuarios (id, persona_id, username, password_hash, correo, rol) VALUES
+('a0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','admin_sipae',
  '$2b$10$placeholder.hash.sera.reemplazado.por.nest',
- 'Administrador SIPAE','admin@sipae.edu.gt','tecnico_mineduc');
+ 'admin@sipae.edu.gt','tecnico_mineduc');
 
 -- Catálogo de alimentos INCAP 2021
 INSERT INTO alimentos (nombre, grupo, kcal_por_100g, proteina_g, carbohidratos_g, grasas_g, precio_ref_q, unidad_inventario) VALUES

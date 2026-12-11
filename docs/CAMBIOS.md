@@ -5,6 +5,21 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
+## Sprint 1 — Personas y usuarios (en la rama rediseno)
+
+### Qué cambió
+- Nueva tabla `personas` (nombres, apellidos, teléfono, correo de contacto). Sin DPI ni cuentas bancarias.
+- Una persona puede tener varios usuarios; cada usuario pertenece a una sola persona (`usuarios.persona_id`, obligatorio).
+- Se quitó `usuarios.nombre_completo`. La API sigue devolviendo `nombreCompleto`, calculado a partir de la persona.
+- Nuevo módulo `/personas` (técnico y director): listar con búsqueda `?q=`, ver con sus usuarios, crear y editar. Un director no puede editar a una persona que tiene usuario técnico.
+- `POST /users` pide `personaId` (persona existente) **o** `persona` (datos de una nueva), nunca ambos. El correo de usuario no se puede repetir.
+- `GET /users?personaId=` lista los usuarios de una persona.
+- Se borró `sql/init.sql/sipae_postgres (1).sql`, una copia vieja que no se usaba.
+
+### Qué hay que hacer antes de desplegar
+1. Correr `sql/migrations/20261211_personas.sql` en la consola SQL de Neon. Crea una persona por cada usuario existente con su nombre actual; se puede correr dos veces sin daño.
+2. Desplegar backend y frontend juntos, porque el formulario de usuarios cambia.
+
 ## Sprint 0 — Base del rediseño (en producción desde 2026-12-11)
 
 ### Qué cambió

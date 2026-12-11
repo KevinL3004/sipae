@@ -1,8 +1,10 @@
 import {
-  Injectable, NotFoundException, ConflictException
+  Injectable, NotFoundException, ConflictException, BadRequestException
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { PersonasService } from '../personas/personas.service.js';
+import { CreatePersonaDto } from '../personas/dto/persona.dto.js';
 import * as bcrypt from 'bcrypt';
 import { Usuario } from './usuario.entity.js';
 
@@ -11,6 +13,7 @@ export class UsersService {
   constructor(
     @InjectRepository(Usuario)
     private readonly repo: Repository<Usuario>,
+    private readonly personas: PersonasService,
   ) { }
 
   async findByUsername(username: string): Promise<Usuario | null> {
@@ -24,7 +27,9 @@ export class UsersService {
   ): Promise<Usuario | null> {
     const campos = ['u.passwordHash', 'u.refreshTokenHash'];
     if (conReset) campos.push('u.resetTokenHash', 'u.resetTokenExpira');
-    const qb = this.repo.createQueryBuilder('u').addSelect(campos);
+    const qb = this.repo.createQueryBuilder('u')
+      .leftJoinAndSelect('u.persona', 'p')
+      .addSelect(campos);
     if (where.id) qb.where('u.id = :id', { id: where.id });
     else if (where.username) qb.where('u.username = :username', { username: where.username });
     else return null;
@@ -37,38 +42,42 @@ export class UsersService {
     return u;
   }
 
-  async findAll(): Promise<Partial<Usuario>[]> {
+  async findAll(personaId?: string): Promise<Usuario[]> {
     return this.repo.find({
-      select: {
-        id: true,
-        username: true,
-        nombreCompleto: true,
-        correo: true,
-        rol: true,
-        activo: true,
-        ultimoAcceso: true,
-        creadoEn: true,
-      },
-      order: { nombreCompleto: 'ASC' },
+      where: personaId ? { personaId } : undefined,
+      order: { persona: { apellidos: 'ASC', nombres: 'ASC' }, username: 'ASC' },
     });
   }
 
+  /** Crea el usuario para una persona existente (personaId) o crea la persona en el mismo paso. */
   async crear(data: {
     username: string;
     password: string;
-    nombreCompleto: string;
     correo?: string;
     rol: any;
+    personaId?: string;
+    persona?: CreatePersonaDto;
   }): Promise<Usuario> {
+    if (!!data.personaId === !!data.persona) {
+      throw new BadRequestException('Indica una persona existente o los datos de una nueva, no ambos');
+    }
     const existe = await this.repo.findOne({ where: { username: data.username } });
     if (existe) throw new ConflictException('El nombre de usuario ya existe');
+    if (data.correo) {
+      const correoUsado = await this.repo.findOne({ where: { correo: data.correo.toLowerCase() } });
+      if (correoUsado) throw new ConflictException('El correo ya está en uso por otro usuario');
+    }
+
+    const personaId = data.personaId
+      ? (await this.personas.findById(data.personaId)).id
+      : (await this.personas.crear(data.persona!)).id;
 
     const hash = await bcrypt.hash(data.password, 10);
     const usuario = this.repo.create({
       username: data.username,
       passwordHash: hash,
-      nombreCompleto: data.nombreCompleto,
-      correo: data.correo,
+      personaId,
+      correo: data.correo?.toLowerCase() ?? null,
       rol: data.rol,
     });
     const guardado = await this.repo.save(usuario);
@@ -121,14 +130,20 @@ export class UsersService {
     await this.repo.update(id, { activo: false });
   }
 
-  async actualizar(id: string, data: any): Promise<Partial<Usuario>> {
-    const usuario = await this.findById(id);
+  // La persona de un usuario no cambia. Sus datos se editan en /personas.
+  async actualizar(id: string, data: {
+    correo?: string; rol?: any; activo?: boolean; password?: string;
+  }): Promise<Usuario> {
+    await this.findById(id);
+    const cambios: Partial<Usuario> = {};
+    if (data.correo !== undefined) cambios.correo = data.correo.toLowerCase() || null;
+    if (data.rol !== undefined) cambios.rol = data.rol;
+    if (data.activo !== undefined) cambios.activo = data.activo;
     if (data.password) {
-      data.passwordHash = await bcrypt.hash(data.password, 10);
-      delete data.password;
+      cambios.passwordHash = await bcrypt.hash(data.password, 10);
+      cambios.refreshTokenHash = null as any; // cierra sus sesiones
     }
-    Object.assign(usuario, data);
-    await this.repo.save(usuario);
+    if (Object.keys(cambios).length) await this.repo.update(id, cambios);
     return this.findById(id);
   }
 }

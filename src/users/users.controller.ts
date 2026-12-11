@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Patch, Delete,
-  Param, Body, UseGuards, ParseUUIDPipe, ForbiddenException
+  Param, Body, Query, UseGuards, ParseUUIDPipe, ForbiddenException
 } from '@nestjs/common';
 import { UsersService } from './users.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
@@ -21,8 +21,8 @@ export class UsersController {
   // GET /api/v1/users
   @Get()
   @Roles('tecnico_mineduc', 'director')
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Query('personaId', new ParseUUIDPipe({ optional: true })) personaId?: string) {
+    return this.usersService.findAll(personaId);
   }
 
   // GET /api/v1/users/me

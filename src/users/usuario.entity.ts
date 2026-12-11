@@ -1,7 +1,8 @@
 import {
-  Entity, PrimaryGeneratedColumn, Column,
+  Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, AfterLoad,
   CreateDateColumn, UpdateDateColumn
 } from 'typeorm';
+import { Persona, nombreDe } from '../personas/persona.entity.js';
 
 export enum RolUsuario {
   TECNICO    = 'tecnico_mineduc',
@@ -22,11 +23,20 @@ export class Usuario {
   @Column({ name: 'password_hash', select: false })
   passwordHash: string;
 
-  @Column({ name: 'nombre_completo', length: 150 })
+  // Cada usuario pertenece a una sola persona; una persona puede tener varios usuarios.
+  @Column({ name: 'persona_id', type: 'uuid' })
+  personaId: string;
+
+  @ManyToOne(() => Persona, p => p.usuarios, { eager: true, nullable: false, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'persona_id' })
+  persona: Persona;
+
+  // Nombre para mostrar, tomado de la persona. No es columna.
   nombreCompleto: string;
 
-  @Column({ nullable: true, unique: true, length: 150 })
-  correo: string;
+  // Correo para recuperar la contraseña (puede ser distinto al de contacto de la persona).
+  @Column({ type: 'varchar', nullable: true, unique: true, length: 150 })
+  correo: string | null;
 
   @Column({ type: 'enum', enum: RolUsuario })
   rol: RolUsuario;
@@ -51,4 +61,9 @@ export class Usuario {
 
   @UpdateDateColumn({ name: 'actualizado_en', type: 'timestamptz' })
   actualizadoEn: Date;
+
+  @AfterLoad()
+  ponerNombre() {
+    if (this.persona) this.nombreCompleto = nombreDe(this.persona);
+  }
 }
