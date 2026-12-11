@@ -28,6 +28,13 @@ export class Proveedor {
     @Column({ name: 'productos_que_provee', nullable: true, type: 'text' })
     productosQueProvee: string;
 
+    // Agricultor familiar acreditado por MAGA (Reglamento art. 20 y 21).
+    @Column({ name: 'acreditado_maga', default: false })
+    acreditadoMaga: boolean;
+
+    @Column({ type: 'varchar', length: 100, nullable: true })
+    municipio: string | null;
+
     @Column({ default: true })
     activo: boolean;
 

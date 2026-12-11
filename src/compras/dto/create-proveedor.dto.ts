@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsUUID } from 'class-validator';
+import { IsBoolean, IsString, IsOptional, IsUUID, MaxLength } from 'class-validator';
 
 export class CreateProveedorDto {
     @IsUUID()
@@ -11,4 +11,6 @@ export class CreateProveedorDto {
     @IsString() @IsOptional() telefono?: string;
     @IsString() @IsOptional() nit?: string;
     @IsString() @IsOptional() productosQueProvee?: string;
+    @IsBoolean() @IsOptional() acreditadoMaga?: boolean;
+    @IsString() @MaxLength(100) @IsOptional() municipio?: string;
 }

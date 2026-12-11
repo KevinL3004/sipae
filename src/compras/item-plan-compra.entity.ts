@@ -36,6 +36,13 @@ export class ItemPlanCompra {
     @Column({ name: 'observacion_sugerencia', nullable: true, type: 'text' })
     observacionSugerencia: string;
 
+    // Proveedor que eligió la OPF; el sistema solo sugiere.
+    @Column({ name: 'proveedor_id', type: 'uuid', nullable: true })
+    proveedorId: string | null;
+
+    @Column({ name: 'origen_compra', type: 'varchar', length: 30, default: 'por_definir' })
+    origenCompra: string;
+
     @Column({
         name: 'subtotal_q', type: 'numeric', precision: 12, scale: 2,
         generatedType: 'STORED',

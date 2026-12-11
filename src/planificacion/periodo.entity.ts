@@ -21,6 +21,10 @@ export class Periodo {
   @Column({ name: 'dias_efectivos', type: 'smallint' })
   diasEfectivos: number;
 
+  // Porcentaje mínimo del gasto en agricultura familiar (Ley art. 15: 50 %; menús 2026: 70 %).
+  @Column({ name: 'minimo_agricultura_familiar', type: 'smallint', default: 50 })
+  minimoAgriculturaFamiliar: number;
+
   @Column({ default: true })
   activo: boolean;
 

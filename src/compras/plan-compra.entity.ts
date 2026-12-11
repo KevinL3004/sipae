@@ -7,6 +7,7 @@ import { Escuela } from '../escuelas/escuela.entity.js';
 import { AsignacionPresupuesto } from './asignacion-presupuesto.entity.js';
 import { Usuario } from '../users/usuario.entity.js';
 import type { ItemPlanCompra } from './item-plan-compra.entity.js';
+import type { PlanDia } from '../planes/plan-dia.entity.js';
 
 export enum EstadoPlan {
     BORRADOR = 'borrador',
@@ -50,8 +51,14 @@ export class PlanCompra {
     @Column({ name: 'notas_optimizacion', nullable: true, type: 'text' })
     notasOptimizacion: string;
 
+    @Column({ name: 'grupo_beneficiario', type: 'varchar', length: 120, nullable: true })
+    grupoBeneficiario: string | null;
+
     @OneToMany('ItemPlanCompra', 'plan', { cascade: true, eager: true })
     items: ItemPlanCompra[];
+
+    @OneToMany('PlanDia', 'plan', { cascade: true })
+    dias: PlanDia[];
 
     @CreateDateColumn({ name: 'generado_en', type: 'timestamptz' })
     generadoEn: Date;

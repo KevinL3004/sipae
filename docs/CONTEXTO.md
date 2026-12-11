@@ -113,7 +113,7 @@ Nada se borra físicamente: se anula y queda registrado.
 
 **Con IA (solo aquí):**
 1. Leer el documento cargado y extraer metadatos y recetas en un esquema fijo. Necesita visión porque varios PDF oficiales tienen las tablas como imagen.
-2. Precio de referencia (sprint 3): primero sin IA, con los precios que publica MAGA (precios.maga.gob.gt) y la canasta básica del INE. La IA solo entra si hace falta emparejar nombres o unidades. Siempre es sugerencia.
+2. Precio de referencia: en el sprint 3 quedó **sin IA**. La técnico guarda en el catálogo el precio de referencia de cada alimento (por su unidad de compra), con fuente, fecha y zona; la fuente citada es el boletín semanal de precios mayoristas de MAGA (precios.maga.gob.gt). Ese boletín solo cubre La Terminal, zona 4, Ciudad de Guatemala, y viene en unidades de mayoreo (quintal, caja, saco), así que el precio de la escuela es solo una guía: la OPF pone el de su cotización. Más adelante, opcional: que la IA lea el PDF de MAGA y proponga precios para revisar.
 3. (Opcional, sprint final) Proponer un sustituto cuando falta un alimento, dentro de la lista oficial de intercambio. Las reglas de §2 lo validan después.
 
 **Sin IA:** filtro de escuelas por renglón, plan por día y semana, cantidades, calendario de compras, presupuesto, proveedores sugeridos, inventario, alertas, notificaciones, cuadre, mural.
@@ -216,4 +216,6 @@ Variables de entorno del backend: ver `.env.example`. En Render deben existir to
 
 - **Montos por nivel.** Valores iniciales según el Decreto 12-2021, que viene citado en los menús oficiales 2026: preprimaria y primaria Q6, inicial y media (básico y diversificado) Q4. Kevin recordaba Q4 para preprimaria. La técnico los cambia en la pantalla de montos (`PATCH /montos-nivel/:nivel`).
 - **Renglón.** Si el PDF del menú dice a qué renglón aplica, la IA lo lee; si no, la técnico lo escoge al crear la asignación.
-- **Formato de los datos de MAGA e INE** para los precios de referencia: se revisa al empezar el sprint 3.
+- **Precios de referencia.** Decidido en el sprint 3: precio por alimento en el catálogo, citando a MAGA (mayoreo, zona 4 capital). No se revisó el INE.
+- **Días de cada menú.** El plan rota M1, M2… en orden y la OPF cambia el menú de cada día. Falta confirmar si el documento oficial asigna menús a días fijos.
+- **Permisos en /compras.** Los endpoints viejos de compras todavía no revisan que la OPF sea de esa escuela; se corrige en el sprint 4.

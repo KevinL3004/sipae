@@ -8,6 +8,8 @@ import { DiaMenu } from './dia-menu.entity.js';
 import { IngredienteDia } from './ingrediente-dia.entity.js';
 import { CreateMenuDto } from './dto/create-menu.dto.js';
 import { CreateAlimentoDto } from './dto/create-alimento.dto.js';
+import { UpdateAlimentoDto } from './dto/update-alimento.dto.js';
+import { vincularAlimentos } from './catalogo.js';
 import { TecnicoMineduc } from '../escuelas/tecnico-mineduc.entity.js';
 import { MenuDistribucion } from './menu-distribucion.entity.js';
 import { MenuRacionItem } from './menu-racion-item.entity.js';
@@ -66,6 +68,13 @@ export class MenusService {
 
   async crearAlimento(dto: CreateAlimentoDto) {
     const alimento = this.alimentoRepo.create(dto);
+    return this.alimentoRepo.save(alimento);
+  }
+
+  async actualizarAlimento(id: string, dto: UpdateAlimentoDto) {
+    const alimento = await this.alimentoRepo.findOne({ where: { id } });
+    if (!alimento) throw new NotFoundException('Alimento no encontrado');
+    Object.assign(alimento, dto);
     return this.alimentoRepo.save(alimento);
   }
 
@@ -286,7 +295,8 @@ export class MenusService {
     if (!items.length) return { ok: true, mensaje: 'Se eliminaron las opciones de ración' };
     const registros = items.map(item => this.racionRepo.create({ ...item, menu: { id: menuId } as any }));
     await this.racionRepo.save(registros);
-    return { ok: true, mensaje: 'Opciones oficiales guardadas', data: { cantidad: registros.length } };
+    const alimentosNuevos = await vincularAlimentos(this.alimentoRepo, this.racionRepo, registros);
+    return { ok: true, mensaje: 'Opciones oficiales guardadas', data: { cantidad: registros.length, alimentosNuevos } };
   }
 
   async sugerirItemsPlan(menuId: string, opcionCodigo: string, grupoBeneficiario: string, estudiantes: number, usuarioId: string, rol: string) {

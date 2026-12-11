@@ -6,6 +6,7 @@ export class CreatePeriodoDto {
   @IsDateString() fechaInicio: string;
   @IsDateString() fechaFin: string;
   @IsInt() @Min(1) @Max(366) diasEfectivos: number;
+  @IsInt() @Min(0) @Max(100) @IsOptional() minimoAgriculturaFamiliar?: number;
 }
 
 export class UpdatePeriodoDto {
@@ -13,5 +14,6 @@ export class UpdatePeriodoDto {
   @IsDateString() @IsOptional() fechaInicio?: string;
   @IsDateString() @IsOptional() fechaFin?: string;
   @IsInt() @Min(1) @Max(366) @IsOptional() diasEfectivos?: number;
+  @IsInt() @Min(0) @Max(100) @IsOptional() minimoAgriculturaFamiliar?: number;
   @IsBoolean() @IsOptional() activo?: boolean;
 }

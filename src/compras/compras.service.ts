@@ -220,8 +220,16 @@ export class ComprasService {
         });
         if (!compra) throw new NotFoundException('Compra no encontrada');
 
-        const planned = new Map<string, ItemPlanCompra>();
-        for (const item of compra.plan?.items ?? []) planned.set(item.alimento.id, item);
+        // Un alimento puede venir en varias compras del plan (los perecederos, cada semana): se suman.
+        const planned = new Map<string, { nombre: string; cantidad: number; subtotal: number | null }>();
+        for (const item of compra.plan?.items ?? []) {
+            const cantidad = Number(item.cantidadAComprar);
+            const subtotal = item.precioUnitarioQ == null ? null : Math.round(cantidad * Number(item.precioUnitarioQ) * 100) / 100;
+            const previo = planned.get(item.alimento.id);
+            planned.set(item.alimento.id, previo
+                ? { nombre: previo.nombre, cantidad: previo.cantidad + cantidad, subtotal: previo.subtotal == null || subtotal == null ? null : previo.subtotal + subtotal }
+                : { nombre: item.alimento.nombre, cantidad, subtotal });
+        }
         const actual = new Map<string, ItemCompra>();
         for (const item of compra.items ?? []) actual.set(item.alimento.id, item);
 
@@ -229,17 +237,15 @@ export class ComprasService {
         const partidas = [...alimentoIds].map(alimentoId => {
             const planItem = planned.get(alimentoId);
             const actualItem = actual.get(alimentoId);
-            const cantidadPlaneada = Number(planItem?.cantidadAComprar ?? 0);
+            const cantidadPlaneada = Math.round((planItem?.cantidad ?? 0) * 1000) / 1000;
             const cantidadComprada = Number(actualItem?.cantidadComprada ?? 0);
-            const subtotalPlaneado = planItem?.precioUnitarioQ == null
-                ? null
-                : Math.round(cantidadPlaneada * Number(planItem.precioUnitarioQ) * 100) / 100;
+            const subtotalPlaneado = planItem?.subtotal == null ? null : Math.round(planItem.subtotal * 100) / 100;
             const subtotalReal = actualItem
                 ? Math.round(cantidadComprada * Number(actualItem.precioUnitarioQ) * 100) / 100
                 : 0;
             return {
                 alimentoId,
-                alimento: actualItem?.alimento?.nombre ?? planItem?.alimento?.nombre ?? 'Alimento',
+                alimento: actualItem?.alimento?.nombre ?? planItem?.nombre ?? 'Alimento',
                 cantidadPlaneada,
                 cantidadComprada,
                 diferenciaCantidad: Math.round((cantidadComprada - cantidadPlaneada) * 1000) / 1000,

@@ -233,6 +233,8 @@ CREATE TABLE periodos (
     fecha_inicio    DATE         NOT NULL,
     fecha_fin       DATE         NOT NULL,
     dias_efectivos  SMALLINT     NOT NULL CHECK (dias_efectivos > 0),
+    minimo_agricultura_familiar SMALLINT NOT NULL DEFAULT 50
+                    CONSTRAINT chk_periodo_minimo_af CHECK (minimo_agricultura_familiar BETWEEN 0 AND 100),
     activo          BOOLEAN      NOT NULL DEFAULT TRUE,
     creado_por      UUID         REFERENCES usuarios(id) ON DELETE SET NULL,
     creado_en       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
@@ -347,6 +349,8 @@ CREATE TABLE proveedores (
     telefono             VARCHAR(30),
     nit                  VARCHAR(30),
     productos_que_provee TEXT,
+    acreditado_maga      BOOLEAN      NOT NULL DEFAULT FALSE,
+    municipio            VARCHAR(100),
     activo               BOOLEAN      NOT NULL DEFAULT TRUE,
     creado_en            TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
@@ -369,7 +373,8 @@ CREATE TABLE planes_compra (
     notas_optimizacion TEXT,
     generado_en       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     actualizado_en    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_semana_plan CHECK (semana_fin > semana_inicio)
+    grupo_beneficiario VARCHAR(120),
+    CONSTRAINT chk_semana_plan CHECK (semana_fin >= semana_inicio)
 );
 CREATE INDEX idx_plan_escuela    ON planes_compra(escuela_id);
 CREATE INDEX idx_plan_asignacion ON planes_compra(asignacion_id);
@@ -391,10 +396,21 @@ CREATE TABLE items_plan_compra (
     frecuencia_compra   VARCHAR(20) NOT NULL DEFAULT 'por_definir',
     fecha_compra_sugerida DATE,
     observacion_sugerencia TEXT,
-    CONSTRAINT uq_item_plan UNIQUE (plan_id, alimento_id)
+    proveedor_id        UUID          REFERENCES proveedores(id) ON DELETE SET NULL,
+    origen_compra       VARCHAR(30)   NOT NULL DEFAULT 'por_definir'
 );
 CREATE INDEX idx_ipc_plan     ON items_plan_compra(plan_id);
 CREATE INDEX idx_ipc_alimento ON items_plan_compra(alimento_id);
+
+-- Qué menú toca cada día del plan.
+CREATE TABLE plan_dias (
+    id            UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
+    plan_id       UUID        NOT NULL REFERENCES planes_compra(id) ON DELETE CASCADE,
+    fecha         DATE        NOT NULL,
+    opcion_codigo VARCHAR(20) NOT NULL,
+    CONSTRAINT uq_plan_dia UNIQUE (plan_id, fecha)
+);
+CREATE INDEX idx_plan_dias_plan ON plan_dias(plan_id);
 
 -- ============================================================
 -- TABLA: compras_realizadas

@@ -11,6 +11,7 @@ import { extname } from 'node:path';
 import { MenusService } from './menus.service.js';
 import { CreateMenuDto } from './dto/create-menu.dto.js';
 import { CreateAlimentoDto } from './dto/create-alimento.dto.js';
+import { UpdateAlimentoDto } from './dto/update-alimento.dto.js';
 import { CreateMenuDocumentDto, DistributeMenuDto } from './dto/create-menu-document.dto.js';
 import { ReplaceMenuRacionItemsDto } from './dto/create-menu-racion-item.dto.js';
 import { DecisionIaDto, UpdateMenuDatosDto } from './dto/update-menu-datos.dto.js';
@@ -82,6 +83,13 @@ export class MenusController {
   @Roles('tecnico_mineduc', 'director')
   crearAlimento(@Body() dto: CreateAlimentoDto) {
     return this.menusService.crearAlimento(dto);
+  }
+
+  // PATCH /api/v1/menus/alimentos/:id — precio de referencia y clasificación (solo técnico)
+  @Patch('alimentos/:id')
+  @Roles('tecnico_mineduc')
+  actualizarAlimento(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAlimentoDto) {
+    return this.menusService.actualizarAlimento(id, dto);
   }
 
   // ── Menús ─────────────────────────────────────────────────

@@ -5,6 +5,28 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
+## Sprint 3 — Plan automático de la OPF (rama `rediseno`)
+
+### Qué cambió
+- Nuevo módulo `planes` (`src/planes/`), sin IA. `plan-automatico.ts` tiene el cálculo en funciones puras con pruebas:
+  - Días: solo lunes a viernes dentro del periodo, hasta los días efectivos. Los menús rotan M1, M2… en orden.
+  - Cantidades: receta ÷ raciones de la receta (40) × estudiantes de la escuela. Onzas, gramos y kilos pasan a libras; ml a litros. Libras y litros se redondean hacia arriba a centésimas; unidades y paquetes a enteros.
+  - Calendario: lo perecedero (vida útil de 7 días o menos, o marcado perecedero) se compra por semana, el primer día que se usa. Lo no perecedero, una sola vez al inicio. Si el catálogo no lo dice, se programa por semana con una nota.
+  - Inventario de la escuela: se descuenta de las primeras compras.
+  - Presupuesto por semana en proporción a sus días, e indicador de agricultura familiar (mínimo del periodo: 50 % por defecto según la Ley, art. 15; los menús 2026 piden 70 %, y la técnico lo cambia en el periodo).
+  - Proveedores sugeridos: hasta 3 de la escuela que venden ese alimento; primero los acreditados por MAGA y del mismo municipio.
+- Endpoints (`/planes`): `GET ?escuelaId`, `GET :id` (técnico y OPF de la escuela), `POST generar`, `PATCH :id/dias`, `PATCH :id/items/:itemId`, `PATCH :id/confirmar` (solo OPF de la escuela).
+  - Confirmar pide precio en todo y costo ≤ monto asignado. Un plan confirmado ya no se edita.
+- Catálogo: `PATCH /menus/alimentos/:id` (técnico) para precio de referencia, fuente, fecha, zona, unidad de compra, perecedero, vida útil y origen (agricultura familiar o procesado). Al guardar recetas, los alimentos que no están en el catálogo se crean solos y quedan enlazados.
+- Proveedores: `acreditadoMaga` y `municipio`. Periodos: `minimoAgriculturaFamiliar` (0 a 100).
+- Conciliación de compras: suma lo planeado por alimento, porque ahora un perecedero aparece una vez por semana.
+- Nueva tabla `plan_dias`; `items_plan_compra` gana proveedor y origen.
+
+### Qué hay que hacer antes de desplegar
+1. Correr `sql/migrations/20261213_sprint3.sql` en la consola SQL de Neon. Se puede correr dos veces y no borra datos.
+2. En el catálogo, la técnico pone precio y si es perecedero a cada alimento. Sin precio, el plan se genera igual y la OPF pone el de su cotización.
+3. Desplegar backend y frontend juntos.
+
 ## Sprint 2 — Documentos, lectura con IA, periodos y escuelas sugeridas (rama `rediseno`)
 
 ### Qué cambió
