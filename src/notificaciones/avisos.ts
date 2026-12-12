@@ -8,7 +8,10 @@ export type TipoAviso =
   | 'plan_sin_confirmar'
   | 'cierre_periodo'
   | 'compra_rechazada'
-  | 'compra_verificada';
+  | 'compra_verificada'
+  | 'cuadre_enviado'
+  | 'cuadre_aprobado'
+  | 'cuadre_observado';
 
 // Los recordatorios se recalculan cada vez; si la condición ya no se cumple, el aviso se cierra solo.
 export const TIPOS_RECORDATORIO: readonly TipoAviso[] = [

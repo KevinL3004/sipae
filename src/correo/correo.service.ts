@@ -6,6 +6,7 @@ export interface Correo {
   asunto: string;
   texto: string;
   html?: string;
+  adjuntos?: { nombre: string; contenido: Buffer }[];
 }
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
@@ -44,8 +45,11 @@ export class CorreoService {
         subject: correo.asunto,
         textContent: correo.texto,
         htmlContent: correo.html ?? textoAHtml(correo.texto),
+        ...(correo.adjuntos?.length
+          ? { attachment: correo.adjuntos.map(a => ({ name: a.nombre, content: a.contenido.toString('base64') })) }
+          : {}),
       }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(correo.adjuntos?.length ? 30_000 : 10_000),
     }).catch((error: unknown) => {
       this.logger.error(`Brevo no respondió: ${String(error)}`);
       return null;

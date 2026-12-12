@@ -5,6 +5,30 @@ Cada entrada dice **qué cambió, por qué y qué hay que hacer** (migraciones, 
 
 ---
 
+## Sprint 6: cuadre del periodo y mural de transparencia (12 de diciembre de 2026)
+
+### Qué cambió
+- **Módulo `cuadres`** (reemplaza a `liquidaciones`; la tabla sigue llamándose `liquidaciones`). Un cuadre por asignación. Sin IA.
+- **Cálculo** (`src/cuadres/cuadre-calculo.ts`, función pura con pruebas):
+  - Asignado, planificado, gastado (solo compras verificadas), por verificar, rechazado, saldo y % de ejecución.
+  - Facturas del periodo y total por proveedor.
+  - Alimentos: lo planificado contra lo comprado, con estado completo, faltó comprar, de más, fuera del plan o unidad distinta.
+  - Inventario que sobra en bodega e indicador de agricultura familiar contra el mínimo del periodo.
+  - Avisos (periodo sin terminar, facturas sin número o sin archivo, agricultura familiar baja, faltantes) y bloqueos: **no se puede cerrar con compras por verificar**.
+- **Flujo.**
+  - La OPF genera el cuadre (`POST /cuadres/generar`). Mientras está abierto se calcula con los datos del momento.
+  - El director lo cierra y lo manda (`PATCH /cuadres/:id/cerrar`): se congela el detalle, el periodo queda **cerrado** y ya no se registran compras. Avisa a la técnico y al director en el sistema y le manda a la técnico un correo con el PDF, el Excel y el mural.
+  - La técnico lo aprueba (`PATCH /cuadres/:id/aprobar`, el periodo queda **auditado**) o lo devuelve con observaciones (`PATCH /cuadres/:id/observar`, el periodo se abre otra vez para corregir). La OPF recibe el aviso.
+  - Cada paso queda en el historial del cuadre (quién, cuándo y observaciones). Nada se borra.
+- **Archivos** (`GET /cuadres/:id/archivo/pdf | excel | mural`): PDF del cuadre, Excel con 5 hojas (resumen, facturas, por proveedor, alimentos, inventario) y el mural de transparencia en PDF horizontal con monto recibido, facturas por proveedor, estudiantes, periodo, saldo y líneas para la firma física del presidente y el tesorero.
+- Librerías nuevas: `pdfkit` y `fflate` (el Excel se arma sin `exceljs`, que traía dependencias con vulnerabilidades). `npm audit --omit=dev` queda en 0.
+- El correo ahora acepta adjuntos.
+
+### Qué hay que hacer
+1. Correr `sql/migrations/20261216_sprint6_cuadre.sql` en Neon **antes** de pasar el backend a producción (agrega `detalle`, `historial`, `cerrado_por`, `revisado_por` y `revisado_en` a `liquidaciones`, y hace que el trigger no toque cuadres cerrados; se puede correr más de una vez).
+
+---
+
 ## Sprint 5: avisos y recordatorios (11 de diciembre de 2026)
 
 ### Qué cambió

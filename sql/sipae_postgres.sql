@@ -465,7 +465,7 @@ CREATE INDEX idx_ic_compra   ON items_compra(compra_id);
 CREATE INDEX idx_ic_alimento ON items_compra(alimento_id);
 
 -- ============================================================
--- TABLA: liquidaciones
+-- TABLA: liquidaciones (el cuadre del periodo)
 -- ============================================================
 CREATE TABLE liquidaciones (
     id                UUID               PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -481,6 +481,11 @@ CREATE TABLE liquidaciones (
     estado            estado_liquidacion NOT NULL DEFAULT 'borrador',
     url_pdf           TEXT,
     observaciones     TEXT,
+    detalle           JSONB,
+    historial         JSONB              NOT NULL DEFAULT '[]'::jsonb,
+    cerrado_por       UUID               REFERENCES usuarios(id) ON DELETE RESTRICT,
+    revisado_por      UUID               REFERENCES usuarios(id) ON DELETE RESTRICT,
+    revisado_en       TIMESTAMPTZ,
     generado_en       TIMESTAMPTZ        NOT NULL DEFAULT NOW(),
     enviado_en        TIMESTAMPTZ,
     CONSTRAINT chk_periodo_liq CHECK (periodo_fin > periodo_inicio)
@@ -562,7 +567,8 @@ BEGIN
         WHERE pc.asignacion_id = v_asignacion_id
           AND cr.estado = 'verificada'
     )
-    WHERE asignacion_id = v_asignacion_id;
+    WHERE asignacion_id = v_asignacion_id
+      AND estado IN ('borrador', 'observada');
     RETURN NEW;
 END;
 $$;

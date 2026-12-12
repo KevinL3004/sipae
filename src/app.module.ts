@@ -11,7 +11,7 @@ import { EscuelasModule } from './escuelas/escuelas.module.js';
 import { MenusModule } from './menus/menus.module.js';
 import { InventarioModule } from './inventario/inventario.module.js';
 import { ComprasModule } from './compras/compras.module.js';
-import { LiquidacionesModule } from './liquidaciones/liquidaciones.module.js';
+import { CuadresModule } from './cuadres/cuadres.module.js';
 import { CorreoModule } from './correo/correo.module.js';
 import { PlanificacionModule } from './planificacion/planificacion.module.js';
 import { PlanesModule } from './planes/planes.module.js';
@@ -55,7 +55,7 @@ const __dirname = dirname(__filename);
     MenusModule,
     InventarioModule,
     ComprasModule,
-    LiquidacionesModule,
+    CuadresModule,
     PlanificacionModule,
     PlanesModule,
     NotificacionesModule,

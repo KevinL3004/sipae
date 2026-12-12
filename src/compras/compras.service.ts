@@ -189,6 +189,9 @@ export class ComprasService {
         if (!PLANES_PARA_COMPRAR.includes(plan.estado)) {
             throw new BadRequestException('Confirma el plan de compra antes de registrar compras');
         }
+        if ([EstadoAsignacion.CERRADA, EstadoAsignacion.AUDITADA].includes(plan.asignacion?.estado)) {
+            throw new BadRequestException('El cuadre de este periodo ya se cerró; no se pueden registrar más compras');
+        }
         if (dto.fechaCompra > new Date().toISOString().slice(0, 10)) {
             throw new BadRequestException('La fecha de compra no puede ser futura');
         }

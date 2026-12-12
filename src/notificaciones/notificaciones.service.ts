@@ -113,6 +113,13 @@ export class NotificacionesService {
     }
   }
 
+  // Aviso a la gente de una escuela: 'opf' (director, docente encargado, secretaria) o 'revisores' (director y técnico).
+  async avisarEscuela(aviso: Omit<Aviso, 'excluirUsuarioId'>, excluirUsuarioId?: string): Promise<string[]> {
+    const destinatarios = await this.resolverDestinatarios([{ ...aviso, excluirUsuarioId }], null);
+    for (const d of destinatarios) await this.avisar(d.usuarioId, aviso);
+    return destinatarios.map(d => d.usuarioId);
+  }
+
   // ── Tarea diaria (la llama GitHub Actions) ───────────────────────────────
 
   async generarYEnviar(ahora = new Date()) {
